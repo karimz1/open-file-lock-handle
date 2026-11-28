@@ -195,8 +195,8 @@ jobs:
           node-version: '24'
       - run: npm ci
         working-directory: crates/oflh-desktop/ui
-      - name: Install Chrome for Playwright
-        run: npx playwright install --with-deps chrome
+      - name: Install Chrome and WebKit for Playwright
+        run: npx playwright install --with-deps chrome webkit
         working-directory: crates/oflh-desktop/ui
       - name: Browser end-to-end tests
         run: npm run test:ui
