@@ -56,13 +56,11 @@ pub enum Effect {
     /// Sign out the confirmed session after revalidating it.
     SignOut(oflh_sessions::SessionKey),
 }
-/// How a confirmed termination applies to apps, and what to check after it.
+/// How a confirmed termination applies to apps.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct KillScope {
     /// Per identity: it is an app's main process, closed with its helpers.
     pub apps: Vec<bool>,
-    /// Files the selected processes held; checked again after the action.
-    pub files: Vec<std::path::PathBuf>,
 }
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub enum UpdateFeedback {
@@ -1181,16 +1179,6 @@ impl App {
         let mut identities = Vec::new();
         let mut scope = KillScope::default();
         for target in &self.pending {
-            if let Some(process) = self
-                .snapshot
-                .processes
-                .iter()
-                .find(|process| process.identity == target.identity)
-            {
-                scope
-                    .files
-                    .extend(process.usages.iter().map(|usage| usage.path.clone()))
-            }
             let (identity, app) = match self.app_of(target.identity) {
                 Some(app) => (app.identity, true),
                 None => (target.identity, false),

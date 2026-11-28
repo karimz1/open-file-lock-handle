@@ -14,7 +14,7 @@ export function forceRecoveryTargets(
   return confirmation.targets.filter((target) =>
     results.some(
       (result) =>
-        result.pid === target.pid &&
+        result.pid === (target.app?.pid ?? target.pid) &&
         (result.outcome === "still_running" ||
           (result.outcome === "failed" &&
             ![

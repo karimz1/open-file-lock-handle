@@ -568,11 +568,6 @@ pub struct ActionResult {
     pub pid: u32,
     /// Failure for this operation, if any.
     pub error: Option<Failure>,
-    /// After an exit: whether the files this process held are free now.
-    /// `None` when nothing could be checked.
-    pub released: Option<bool>,
-    /// Processes that hold those files again, as `name (PID n)`.
-    pub held_by: Vec<String>,
 }
 
 #[cfg(test)]

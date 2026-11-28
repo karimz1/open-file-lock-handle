@@ -250,10 +250,6 @@ export interface ActionResult {
   pid: number;
   admin_recovery?: boolean;
   error: Failure | null;
-  /** After an exit: whether the files are free; null when not checked. */
-  released?: boolean | null;
-  /** Processes holding the files again, as `name (PID n)`. */
-  held_by?: string[];
 }
 export const api = {
   systemInfo: () => invoke<{ os: string; arch: string }>("system_info"),
