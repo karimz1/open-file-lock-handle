@@ -7,6 +7,14 @@ const channel = process.env.PLAYWRIGHT_CHANNEL ?? "chrome";
 
 export default defineConfig({
   testDir: "./tests",
+  projects: [
+    { name: "chromium" },
+    {
+      name: "webkit",
+      grep: /gear pointer regression|gear is icon-only/,
+      use: { browserName: "webkit", launchOptions: {} },
+    },
+  ],
   reporter: [["list"], ["html", { open: "never" }]],
   forbidOnly: !!process.env.CI,
   use: {

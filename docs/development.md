@@ -150,7 +150,7 @@ For desktop frontend changes, also run:
 npm --prefix crates/oflh-desktop/ui run format:check
 npm --prefix crates/oflh-desktop/ui test          # Vitest unit tests
 npm --prefix crates/oflh-desktop/ui run build     # TypeScript check + Vite build
-npm --prefix crates/oflh-desktop/ui run test:ui   # Playwright (once: cd crates/oflh-desktop/ui && npx playwright install chrome)
+npm --prefix crates/oflh-desktop/ui run test:ui   # Playwright (once: cd crates/oflh-desktop/ui && npx playwright install chrome webkit)
 ```
 
 And for updater changes, with the desktop prerequisites installed:
@@ -183,7 +183,15 @@ behavior.
 
 ### Desktop GUI end-to-end tests
 
-The Playwright tests above run the frontend against a mocked backend. The
+The Playwright tests above run the frontend against a mocked backend.
+The desktop workflow runs them on Windows, macOS, and Linux. Chromium runs
+the full suite; WebKit additionally runs the gear menu pointer regressions and
+keyboard navigation test. These use browser mouse events because synthetic DOM
+clicks do not reproduce WebKit losing button focus before the click arrives.
+Run just this coverage with
+`npm --prefix crates/oflh-desktop/ui run test:ui -- -g "gear pointer regression|gear is icon-only"`.
+These browser checks complement the native app builds and GUI tests; they do not
+replace testing the packaged app. The
 [GUI end-to-end suite](../crates/oflh-desktop/gui-e2e/README.md) drives the real
 app instead: a debug build with the test-only `gui-e2e` feature embeds a local
 WebDriver server, and WebdriverIO clicks, types and reads the real window while

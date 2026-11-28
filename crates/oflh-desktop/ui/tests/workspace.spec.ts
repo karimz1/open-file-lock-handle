@@ -8798,3 +8798,87 @@ test("scrolling does not re-render the rows that stay on screen", async ({
     "row icons re-rendered",
   ).toBeLessThanOrEqual(entered);
 });
+
+// Real pointer events matter: WebKit does not focus buttons on mouse down.
+for (const action of [
+  "Settings",
+  "About OFLH",
+  "Check for updates",
+  "Themes",
+]) {
+  test(`gear pointer regression: ${action} survives mouse down and activates`, async ({
+    page,
+  }) => {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Settings", exact: true }).click();
+    const menu = page.getByRole("menu", { name: "Settings", exact: true });
+    const item = menu.getByRole("menuitem", { name: action, exact: true });
+    await item.hover();
+    await page.mouse.down();
+    // The menu must remain mounted until mouseup can deliver the click.
+    await expect(menu).toBeVisible();
+    await page.mouse.up();
+    if (action === "Settings") {
+      await expect(
+        page.getByRole("heading", { name: "Settings", exact: true }),
+      ).toBeVisible();
+      await expect(page.locator("#language")).toBeVisible();
+      await expect(page.getByRole("grid")).toHaveCount(0);
+      await page.getByRole("button", { name: /^Processes/ }).click();
+      await expect(
+        page.getByRole("heading", { name: "Processes", exact: true }),
+      ).toBeVisible();
+      await expect(page.getByRole("grid")).toBeVisible();
+    } else if (action === "About OFLH") {
+      await expect(
+        page.getByRole("dialog", { name: "About OFLH" }),
+      ).toBeVisible();
+    } else if (action === "Check for updates") {
+      await expect(page.locator(".update-toast")).toHaveText(
+        /You’re up to date/,
+      );
+    } else {
+      const dark = page.getByRole("menuitemradio", {
+        name: "VS Code Dark",
+        exact: true,
+      });
+      await dark.hover();
+      await page.mouse.down();
+      await expect(menu).toBeVisible();
+      await page.mouse.up();
+      await expect(page.locator("html")).toHaveAttribute(
+        "data-theme",
+        "vscode",
+      );
+      await page.reload();
+      await expect(page.locator("html")).toHaveAttribute(
+        "data-theme",
+        "vscode",
+      );
+    }
+    await expect(menu).toHaveCount(0);
+  });
+}
+
+test("gear pointer regression: dismissal and focus navigation remain available", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const gear = page.getByRole("button", { name: "Settings", exact: true });
+  const menu = page.getByRole("menu", { name: "Settings", exact: true });
+  await gear.click();
+  await gear.click();
+  await expect(menu).toHaveCount(0);
+  await gear.click();
+  await page.keyboard.press("Escape");
+  await expect(menu).toHaveCount(0);
+  await expect(gear).toBeFocused();
+  await gear.click();
+  await page.getByRole("grid").click({ position: { x: 5, y: 5 } });
+  await expect(menu).toHaveCount(0);
+  await gear.click();
+  await page
+    .getByRole("button", { name: "Collapse sidebar", exact: true })
+    .focus();
+  await expect(menu).toHaveCount(0);
+});

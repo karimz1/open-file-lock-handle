@@ -104,6 +104,16 @@ export function SettingsMenu({
     <div
       className="settings-menu"
       ref={root}
+      onMouseDown={(event) => {
+        if (event.button !== 0) return;
+        const button = (event.target as Element).closest("button");
+        if (!button || button.disabled) return;
+        // WebKit clears button focus on mouse down, causing onBlur to unmount
+        // the menu before click. Keep focus on the pressed button on every OS.
+        // React also bubbles events here from the portalled popup.
+        event.preventDefault();
+        button.focus();
+      }}
       onBlur={(event) => {
         if (
           !event.currentTarget.contains(event.relatedTarget as Node | null) &&
