@@ -4987,8 +4987,8 @@ test("normal termination recovery confirms captured targets instead of refreshin
     dialog.getByText(/Some processes could not be stopped normally/),
   ).toBeVisible();
   await expect(
-    dialog.getByRole("button", { name: "Refresh again" }),
-  ).toHaveCount(0);
+    dialog.getByRole("button", { name: "Check again" }),
+  ).toBeVisible();
   await page.screenshot({ path: "test-results/force-recovery-results.png" });
   await dialog
     .getByRole("button", { name: "Force terminate…", exact: true })
@@ -7837,35 +7837,44 @@ test("a helper process closes through its app, or alone when asked", async ({
   await dialog
     .getByRole("button", { name: /^Close (?!dialog|the whole)/ })
     .click();
-  // An exit alone is not reported as success when the app took the file back.
-  await expect(
-    page
-      .getByRole("dialog")
-      .getByText("But the file is held again by Example (PID 4100)."),
-  ).toBeVisible();
+  const results = page.getByRole("dialog");
+  await expect(results.getByText("Process exited")).toBeVisible();
+  await expect(results.getByText(/file is free|held again/i)).toHaveCount(0);
 });
 
-test("a closed app reports that the file is free", async ({ page }) => {
+test("Check again re-scans the same target and shows the result list", async ({
+  page,
+}) => {
   await page.goto("/");
   await page.evaluate(() => {
     (window as any).__appOf = { name: "Example", pid: 3900 };
     (window as any).__terminationResults = [
-      {
-        pid: 3900,
-        outcome: "exited",
-        error: null,
-        released: true,
-        held_by: [],
-      },
+      { pid: 3900, outcome: "exited", error: null },
     ];
   });
   await page.getByRole("grid").getByRole("row").nth(1).click();
   await page.getByRole("button", { name: "Terminate…", exact: true }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByRole("button", { name: /^Close (?!dialog)/ }).click();
-  await expect(
-    page.getByRole("dialog").getByText("Process exited · File is free"),
-  ).toBeVisible();
+  const results = page.getByRole("dialog");
+  await expect(results.getByText("Process exited")).toBeVisible();
+  await expect(results.getByText(/file is free|held again/i)).toHaveCount(0);
+  const refreshesBefore = await page.evaluate(
+    () =>
+      (window as any).__testCalls.filter(
+        (call: any) => call.command === "refresh",
+      ).length,
+  );
+  await results.getByRole("button", { name: "Check again" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.getByRole("grid")).toBeVisible();
+  const refreshesAfter = await page.evaluate(
+    () =>
+      (window as any).__testCalls.filter(
+        (call: any) => call.command === "refresh",
+      ).length,
+  );
+  expect(refreshesAfter).toBe(refreshesBefore + 1);
 });
 
 test("issue 153: rejected window close offers confirmed force recovery", async ({

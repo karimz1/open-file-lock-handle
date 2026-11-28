@@ -45,6 +45,26 @@ describe("force recovery", () => {
       ).toEqual([confirmation.targets[0]]);
     }
   });
+  it("offers force close when the app root stayed running", () => {
+    const confirmation: Confirmation = {
+      ticket: "fixture",
+      force: false,
+      elevated: false,
+      targets: [
+        {
+          key: "4001:41:0",
+          name: "helper",
+          pid: 4001,
+          app: { name: "example", pid: 4000 },
+        },
+      ],
+    };
+    expect(
+      forceRecoveryTargets(confirmation, [
+        { pid: 4000, outcome: "still_running", error: null },
+      ]),
+    ).toEqual([confirmation.targets[0]]);
+  });
   it("never escalates force results or uncertain, stale, protected and cancelled targets", () => {
     expect(
       forceRecoveryTargets({ ...confirmation, force: true }, [

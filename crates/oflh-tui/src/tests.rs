@@ -1850,11 +1850,6 @@ fn helper_impact() -> oflh_core::impact::Impact {
 fn a_helper_is_closed_through_its_app_unless_only_the_helper_is_asked_for() {
     let mut app = impact_app();
     let id = app.snapshot.processes[0].identity;
-    let files: Vec<_> = app.snapshot.processes[0]
-        .usages
-        .iter()
-        .map(|usage| usage.path.clone())
-        .collect();
     key(&mut app, K::Char('k'));
     app.accept_impact(&[id], vec![helper_impact()]);
     let screen = render_confirm(&mut app, "app-whole-en");
@@ -1870,7 +1865,6 @@ fn a_helper_is_closed_through_its_app_unless_only_the_helper_is_asked_for() {
     };
     assert_eq!(ids[0].pid, 3900);
     assert_eq!(scope.apps, vec![true]);
-    assert_eq!(scope.files, files);
 
     app.stopping = false;
     key(&mut app, K::Char('k'));

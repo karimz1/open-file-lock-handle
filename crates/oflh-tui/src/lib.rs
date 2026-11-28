@@ -27,8 +27,7 @@ enum Event {
     Wait(u64, Result<()>),
     ScopedScan(u64, Box<Result<(Target, PreparedSnapshot)>>),
     Metrics(u64, Result<Vec<(Identity, Metrics)>>),
-    /// Requests sent, errors, and who holds the files afterwards when checked.
-    Killed(usize, Vec<String>, Option<Vec<Ancestor>>),
+    Killed(usize, Vec<String>),
     Impact(Vec<Identity>, Vec<oflh_core::impact::Impact>),
     Update(std::result::Result<Option<String>, String>),
 }
@@ -218,7 +217,7 @@ pub fn run(
                 }
                 dirty = true
             }
-            Ok(Event::Killed(sent, errors, release)) => {
+            Ok(Event::Killed(sent, errors)) => {
                 app.stopping = false;
                 app.error = !errors.is_empty();
                 app.status = localized!(
@@ -231,29 +230,9 @@ pub fn run(
                     },
                     sent = sent
                 );
-                match release.as_deref() {
-                    Some([]) => {
-                        app.status.push_str(" · ");
-                        app.status.push_str(app.language.text("File is free"))
-                    }
-                    Some(holders) => {
-                        let holders = holders
-                            .iter()
-                            .map(|holder| {
-                                format!("{} (PID {})", safe(&holder.name), holder.identity.pid)
-                            })
-                            .collect::<Vec<_>>()
-                            .join(", ");
-                        app.status.push_str(" · ");
-                        app.status.push_str(&localized!(
-                            app.language,
-                            "But the file is held again by {holders}.",
-                            holders = holders
-                        ));
-                        app.error = true
-                    }
-                    None => {}
-                }
+                app.status.push_str(" · ");
+                app.status.push_str(app.language.text("r: Check again"));
+
                 if sent > 0 {
                     app.tree = None;
                     app.selected.clear()

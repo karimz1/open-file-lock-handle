@@ -1158,6 +1158,20 @@ impl Service {
     ) -> Result<Vec<ActionResult>, Failure> {
         let action = self.consume_action(ticket)?;
         let cancel = Cancellation::default();
+        // Remember same-app helpers now, before the root may exit, so the
+        // exit check can wait for the whole app, not only the main process.
+        let helpers: Vec<Vec<Identity>> = action
+            .identities
+            .iter()
+            .zip(&action.apps)
+            .map(|(&identity, &app)| {
+                if app {
+                    backend.app_helpers(identity)
+                } else {
+                    Vec::new()
+                }
+            })
+            .collect();
         let mut results: Vec<_> = action
             .identities
             .iter()
@@ -1199,13 +1213,10 @@ impl Service {
                         ActionOutcome::StillRunning
                     },
                     error,
-                    released: None,
-                    held_by: Vec::new(),
                 }
             })
             .collect();
-        verify_action_results(backend, &action.identities, &mut results);
-        verify_release(backend, &action, &mut results, &cancel);
+        verify_action_results(backend, &action.identities, &helpers, &mut results);
         let mut recovery = PendingAction {
             ticket: action.ticket.clone(),
             force: action.force,
@@ -1222,7 +1233,6 @@ impl Service {
                 recovery.identities.push(action.identities[index]);
                 recovery.targets.push(action.targets[index].clone());
                 recovery.apps.push(action.apps[index]);
-                recovery.files.push(action.files[index].clone());
             }
         }
         if !recovery.identities.is_empty() {
@@ -1244,70 +1254,41 @@ impl Drop for Service {
         self.shared.ready.notify_one();
     }
 }
-/// After an exit, check that the files are really free. A multi-process app
-/// can start a new helper that opens them again; that is reported, never
-/// hidden behind "exited". One combined check keeps the wait bounded.
-fn verify_release(
-    backend: &mut dyn Backend,
-    action: &PendingAction,
-    results: &mut [ActionResult],
-    cancel: &Cancellation,
-) {
-    let mut files: Vec<PathBuf> = Vec::new();
-    for (result, held) in results.iter().zip(&action.files) {
-        if result.outcome == ActionOutcome::Exited {
-            for file in held {
-                if !files.contains(file) {
-                    files.push(file.clone())
-                }
-            }
-        }
-    }
-    if files.is_empty() {
-        return;
-    }
-    let Some(holders) = oflh_platform::holders_after(backend, &files, &action.identities, cancel)
-    else {
-        return;
-    };
-    let held_by: Vec<String> = holders
-        .iter()
-        .map(|holder| {
-            format!(
-                "{} (PID {})",
-                oflh_core::safe(&holder.name),
-                holder.identity.pid
-            )
-        })
-        .collect();
-    for (result, held) in results.iter_mut().zip(&action.files) {
-        if result.outcome == ActionOutcome::Exited && !held.is_empty() {
-            result.released = Some(held_by.is_empty());
-            result.held_by = held_by.clone();
-        }
-    }
-}
 fn verify_action_results(
     backend: &mut dyn Backend,
     identities: &[Identity],
+    helpers: &[Vec<Identity>],
     results: &mut [ActionResult],
 ) {
     // One shared deadline bounds multi-selection latency. Never signal again or
-    // infer exit from a missing file/port row: verify the captured birth identity.
+    // infer exit from a missing file/port row: verify the captured birth identity,
+    // and for a whole app its helpers too.
     let deadline = std::time::Instant::now() + std::time::Duration::from_millis(1500);
     loop {
-        for (result, &identity) in results.iter_mut().zip(identities) {
-            if result.outcome != ActionOutcome::StillRunning {
+        for (index, (result, &identity)) in results.iter_mut().zip(identities).enumerate() {
+            if result.outcome != ActionOutcome::StillRunning
+                && result.outcome != ActionOutcome::Exited
+            {
                 continue;
             }
-            match backend.is_running(identity) {
-                Ok(false) => result.outcome = ActionOutcome::Exited,
-                Ok(true) => {}
+            let running = match backend.is_running(identity) {
+                Ok(running) => running,
                 Err(error) => {
                     result.outcome = ActionOutcome::Unverified;
                     result.error = Some(Failure::from(error));
+                    continue;
                 }
-            }
+            };
+            let helper_running = helpers
+                .get(index)
+                .into_iter()
+                .flatten()
+                .any(|helper| backend.is_running(*helper).unwrap_or(false));
+            result.outcome = if running || helper_running {
+                ActionOutcome::StillRunning
+            } else {
+                ActionOutcome::Exited
+            };
         }
         if results
             .iter()
@@ -1905,6 +1886,8 @@ mod tests {
         ended: Vec<Identity>,
         /// `(identity, force, whole app)` per request.
         calls: Vec<(Identity, bool, bool)>,
+        /// When set, terminate_app ends only the root so a helper can stay.
+        leave_helpers: bool,
     }
     const APP: Identity = Identity {
         pid: 4000,
@@ -1955,6 +1938,13 @@ mod tests {
         fn is_running(&mut self, identity: Identity) -> Result<bool> {
             Ok(!self.ended.contains(&identity))
         }
+        fn app_helpers(&mut self, root: Identity) -> Vec<Identity> {
+            if root == APP {
+                HELPERS.to_vec()
+            } else {
+                Vec::new()
+            }
+        }
         fn impact(&mut self, ids: &[Identity]) -> Vec<oflh_core::impact::Impact> {
             ids.iter()
                 .map(|_| oflh_core::impact::Impact {
@@ -1974,7 +1964,10 @@ mod tests {
         }
         fn terminate_app(&mut self, root: Identity, force: bool, _: &Cancellation) -> Result<()> {
             self.calls.push((root, force, true));
-            self.ended.extend([root, HELPERS[0], HELPERS[1]]);
+            self.ended.push(root);
+            if !self.leave_helpers {
+                self.ended.extend(HELPERS);
+            }
             Ok(())
         }
     }
@@ -2030,11 +2023,21 @@ mod tests {
         assert_eq!(backend.calls, [(APP, false, true)]);
         assert_eq!(results.len(), 1);
         assert_eq!(results[0].outcome, ActionOutcome::Exited);
-        assert_eq!(results[0].released, Some(true));
-        assert!(results[0].held_by.is_empty());
+        assert_eq!(results[0].pid, APP.pid);
     }
     #[test]
-    fn closing_only_the_helper_reports_who_holds_the_file_again() {
+    fn a_close_stays_running_when_a_helper_does_not_exit() {
+        let (service, mut backend, _directory, keys) = respawning_service();
+        backend.leave_helpers = true;
+        let confirmation = service.prepare(1, &keys, false, &mut backend).unwrap();
+        let results = service
+            .terminate(&confirmation.ticket, &mut backend)
+            .unwrap();
+        assert_eq!(results[0].outcome, ActionOutcome::StillRunning);
+        assert_eq!(results[0].pid, APP.pid);
+    }
+    #[test]
+    fn closing_only_the_helper_does_not_claim_the_file_is_held_again() {
         let (service, mut backend, _directory, keys) = respawning_service();
         let confirmation = service
             .prepare_scoped(1, &keys, true, false, &mut backend)
@@ -2055,10 +2058,9 @@ mod tests {
             [(HELPERS[0], true, false), (HELPERS[1], true, false)]
         );
         for result in &results {
-            // "Exited" alone would hide that the app took the file back.
+            // The close result is only whether the process exited. A new
+            // scan is how the user sees who holds the target now.
             assert_eq!(result.outcome, ActionOutcome::Exited);
-            assert_eq!(result.released, Some(false));
-            assert_eq!(result.held_by, ["example (PID 4003)"]);
         }
     }
     fn action_service() -> (Service, Identity) {

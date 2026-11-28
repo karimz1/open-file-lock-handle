@@ -134,7 +134,7 @@ fn execute_job(backend: &mut dyn Backend, job: Job) -> Event {
             Event::Metrics(job.generation, backend.sample(&identities, &job.cancel))
         }
         Work::Kill(identities, force, scope) => {
-            let mut ended = Vec::new();
+            let mut ended = 0;
             let mut errors = Vec::new();
             for (index, identity) in identities.into_iter().enumerate() {
                 if job.cancel.check().is_err() {
@@ -147,18 +147,11 @@ fn execute_job(backend: &mut dyn Backend, job: Job) -> Event {
                     backend.terminate(identity, force, &job.cancel)
                 };
                 match result {
-                    Ok(()) => ended.push(identity),
+                    Ok(()) => ended += 1,
                     Err(error) => errors.push(format!("PID {}: {error}", identity.pid)),
                 }
             }
-            // An exit alone does not prove the file is free: an app can
-            // start a new helper that opens it again.
-            let release = if ended.is_empty() || scope.files.is_empty() {
-                None
-            } else {
-                oflh_platform::holders_after(backend, &scope.files, &ended, &job.cancel)
-            };
-            Event::Killed(ended.len(), errors, release)
+            Event::Killed(ended, errors)
         }
     }
 }

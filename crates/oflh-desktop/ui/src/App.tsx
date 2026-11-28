@@ -2920,18 +2920,9 @@ export function App() {
               <li key={result.pid}>
                 <code>PID {result.pid}</code>
                 <span className={result.error ? "danger-text" : ""}>
-                  {result.outcome === "exited" && result.released === false ? (
-                    <span className="impact-warning">
-                      {t("termination.k_process_exited")}.{" "}
-                      {t("termination.k_file_held_again", {
-                        holders: (result.held_by ?? []).join(", "),
-                      })}
-                    </span>
-                  ) : result.outcome === "exited" ? (
+                  {result.outcome === "exited" ? (
                     <>
                       <Check size={15} /> {t("termination.k_process_exited")}
-                      {result.released === true &&
-                        ` · ${t("termination.k_file_free")}`}
                     </>
                   ) : result.outcome === "still_running" ? (
                     t(
@@ -2973,19 +2964,26 @@ export function App() {
               >
                 {t("termination.k_retry_admin")}
               </button>
-            ) : recoveryTargets.length > 0 ? (
-              <button
-                className="danger"
-                onClick={prepareForceRecovery}
-                disabled={acting || status.scanning}
-              >
-                {t("termination.k_force_terminate")}
-              </button>
             ) : (
-              <button onClick={refresh} disabled={status.scanning}>
-                <RefreshCw size={14} /> {t("status.k_refresh_again")}
-              </button>
+              recoveryTargets.length > 0 && (
+                <button
+                  className="danger"
+                  onClick={prepareForceRecovery}
+                  disabled={acting || status.scanning}
+                >
+                  {t("termination.k_force_terminate")}
+                </button>
+              )
             )}
+            <button
+              onClick={() => {
+                setResults(null);
+                refresh();
+              }}
+              disabled={status.scanning}
+            >
+              <RefreshCw size={14} /> {t("termination.k_check_again")}
+            </button>
             <button data-default-focus onClick={() => setResults(null)}>
               {t("common.k_done")}
             </button>
