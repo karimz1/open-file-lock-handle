@@ -104,7 +104,7 @@ pub(crate) fn scan(cancel: &Cancellation) -> Result<Snapshot> {
             ..Process::default()
         });
     }
-    snapshot.warnings.push("Ports are local TCP listeners and bound UDP sockets, not proof of remote reachability. Permissions and network namespaces limit visibility; container port forwarding is not enumerated.".into());
+    snapshot.warnings.push("Ports are local TCP listeners and bound UDP sockets, not proof of remote reachability. Permissions and network namespaces limit visibility; the native socket scan does not enumerate container port forwarding.".into());
     snapshot.normalize();
     Ok(snapshot)
 }

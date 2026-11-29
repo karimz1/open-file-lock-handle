@@ -157,6 +157,14 @@ processes, with the selected process's details beside the list.
 owning process. It does not show established connections or tell you whether a
 port is reachable from another machine.
 
+On Linux and macOS, the desktop app also checks the default local Docker socket
+when it is accessible. Look for **Docker** and the container name in the port
+list. The details show the host port and destination port inside the container.
+You can include the container name in a port search. A Docker publication can
+appear even when the native scan finds no matching socket or process. When a
+port identifies one container, choose **Stop container…** and confirm its name.
+This stops the whole container and affects all its published ports.
+
 File and folder picker controls are hidden in **Ports**. File and folder drops
 are ignored there; switch to **Processes** or **File usages** to inspect a path.
 

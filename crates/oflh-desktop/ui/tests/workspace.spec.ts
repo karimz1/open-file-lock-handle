@@ -59,6 +59,7 @@ test.beforeEach(async ({ page }) => {
     const callbackEvents = new Map<number, string>();
     let callbackId = 0;
     let terminated = false;
+    let dockerStopped = false;
     let refreshCount = 0;
     const processRows = Array.from({ length: 1500 }, (_, index) => ({
       key: `${4000 + index}:18446744073709551615:0/exe`,
@@ -115,6 +116,24 @@ test.beforeEach(async ({ page }) => {
         },
       },
     ];
+    if (new URLSearchParams(location.search).has("dockerPorts")) {
+      portRows.push({
+        ...portRows[1],
+        key: "0:0:0/TCP-0.0.0.0:3001",
+        name: "Docker",
+        port: {
+          protocol: "TCP",
+          state: "",
+          address: "0.0.0.0",
+          number: 3001,
+          endpoint: "0.0.0.0:3001",
+          reference: "1:1:port-1",
+          docker_only: true,
+          can_stop_docker: true,
+          docker: [{ name: "imgcompress", container_port: 5000 }],
+        } as (typeof portRows)[number]["port"],
+      });
+    }
     let status = {
       generation: 1,
       revision: 1,
@@ -130,7 +149,7 @@ test.beforeEach(async ({ page }) => {
       },
       target: "/workspace/project",
       processes: 1500,
-      ports: 2,
+      ports: portRows.length,
       usages: 18000,
       warnings: [
         "Some processes could not be inspected because access was denied.",
@@ -523,6 +542,26 @@ test.beforeEach(async ({ page }) => {
                 "Opening the folder failed: Access is denied. (os error 5)\nRust backtrace: fixture stack",
             };
           }
+          if (command === "prepare_docker_stop") {
+            const row = portRows.find(
+              ({ port }) =>
+                port.number === 3001 &&
+                port.reference.replace(/^\d+:/, `${args.revision}:`) ===
+                  args.reference,
+            );
+            if (!row) throw new Error("Unknown Docker port");
+            return { ticket: "docker-test", name: "imgcompress" };
+          }
+          if (command === "stop_docker") {
+            if (args.ticket !== "docker-test")
+              throw new Error("Invalid ticket");
+            const index = portRows.findIndex(
+              ({ port }) => port.number === 3001,
+            );
+            if (index >= 0) portRows.splice(index, 1);
+            dockerStopped = true;
+            return;
+          }
           if (command === "inspect_ports")
             return (status = {
               ...status,
@@ -567,9 +606,12 @@ test.beforeEach(async ({ page }) => {
               ...status,
               generation: status.generation + 1,
               revision:
-                terminated || (window as any).__advanceRevisionForTest
+                terminated ||
+                dockerStopped ||
+                (window as any).__advanceRevisionForTest
                   ? status.revision + 1
                   : status.revision,
+              ports: dockerStopped ? portRows.length : status.ports,
             });
           }
           if (command === "page" && (window as any).__failNextPageForTest) {
@@ -2502,6 +2544,53 @@ test("port searches stay in Rust IPC and expose binding actions safely", async (
   );
 });
 
+test("Ports show the Docker container and destination port", async ({
+  page,
+}) => {
+  await page.goto("/?dockerPorts");
+  await page.getByRole("button", { name: /^Ports/ }).click();
+  const grid = page.getByRole("grid", {
+    name: "Local TCP listeners and UDP bindings",
+  });
+  const label = grid.getByText("Docker · imgcompress", { exact: true });
+  await expect(label).toBeVisible();
+  await grid.getByRole("button", { name: /Docker · imgcompress/ }).click();
+  await expect(
+    page.getByText("Docker · imgcompress · 3001 → 5000/TCP"),
+  ).toBeVisible();
+  await label.click({ button: "right" });
+  const menu = page.getByRole("dialog");
+  await expect(
+    menu.getByRole("button", { name: "Copy local endpoint" }),
+  ).toBeVisible();
+  await expect(
+    menu.getByRole("button", { name: /terminate|wait/i }),
+  ).toHaveCount(0);
+  await menu.getByRole("button", { name: "Stop container…" }).click();
+  const confirmation = page.getByRole("dialog", { name: "Stop imgcompress?" });
+  const cancel = confirmation.getByRole("button", { name: "Cancel" });
+  await expect(cancel).toBeFocused();
+  await expect(confirmation).toContainText("entire container");
+  await cancel.click();
+  await expect(label).toBeVisible();
+
+  await label.click();
+  const toolbar = page.locator(".selection-toolbar");
+  await expect(toolbar.getByRole("button", { name: /terminate/i })).toHaveCount(
+    0,
+  );
+  await toolbar.getByRole("button", { name: "Stop container…" }).click();
+  await confirmation
+    .getByRole("button", { name: "Stop container", exact: true })
+    .click();
+  await expect(label).toHaveCount(0);
+  const calls = await page.evaluate(() => (window as any).__testCalls);
+  expect(calls.filter((call: any) => call.command === "stop_docker")).toEqual([
+    { command: "stop_docker", args: { ticket: "docker-test" } },
+  ]);
+  expect(calls.some((call: any) => call.command === "terminate")).toBe(false);
+});
+
 test("parent termination verifies exit, clears stale details and refreshes", async ({
   page,
 }) => {
@@ -3770,15 +3859,14 @@ test("Donate explains all three support options and opens the selected destinati
       .getByRole("banner")
       .getByRole("button", { name: "Settings", exact: true }),
   ).toHaveCount(0);
-  await expect(
-    page
-      .getByRole("contentinfo")
-      .getByRole("button", { name: "Karim Zouine", exact: true }),
-  ).toBeVisible();
   const footer = page.getByRole("contentinfo");
-  await footer
-    .getByRole("button", { name: "Karim Zouine", exact: true })
-    .click();
+  const profile = footer.getByRole("button", {
+    name: "Karim Zouine",
+    exact: true,
+  });
+  await expect(profile).toBeVisible();
+  await expect(profile).toHaveAttribute("title", "Open Karim Zouine’s website");
+  await profile.click();
   await footer.getByRole("button", { name: "Donate", exact: true }).click();
   let support = page.getByRole("dialog", { name: "Support OFLH" });
   await expect(support).toContainText("Good for");

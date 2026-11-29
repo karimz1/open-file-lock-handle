@@ -78,7 +78,14 @@ export interface Row {
     number: number;
     endpoint: string;
     reference: string;
+    docker?: { name: string; container_port: number }[];
+    docker_only?: boolean;
+    can_stop_docker?: boolean;
   } | null;
+}
+export interface DockerStopConfirmation {
+  ticket: string;
+  name: string;
 }
 export type SelectionWaitTarget =
   | { kind: "file"; reference: string }
@@ -307,6 +314,12 @@ export const api = {
   prepareAncestor: (owner: string, key: string, force: boolean) =>
     invoke<Confirmation>("prepare_ancestor", { owner, key, force }),
   dismiss: () => invoke<void>("dismiss"),
+  prepareDockerStop: (revision: number, reference: string) =>
+    invoke<DockerStopConfirmation>("prepare_docker_stop", {
+      revision,
+      reference,
+    }),
+  stopDocker: (ticket: string) => invoke<void>("stop_docker", { ticket }),
   prepareElevated: (ticket: string) =>
     invoke<Confirmation>("prepare_elevated", { ticket }),
   terminate: (ticket: string) =>

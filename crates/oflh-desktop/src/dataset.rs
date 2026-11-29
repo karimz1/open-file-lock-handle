@@ -6,6 +6,7 @@ use oflh_core::{
 };
 use std::{
     cmp::Ordering,
+    collections::{BTreeMap, BTreeSet},
     path::{Path, PathBuf},
     sync::{Arc, Mutex},
 };
@@ -50,6 +51,8 @@ pub struct Dataset {
     pub snapshot: Snapshot,
     indices: Vec<ProcessIndex>,
     port_indices: Vec<Vec<oflh_core::ports::PortIndex>>,
+    docker_ports: BTreeMap<oflh_core::Port, Vec<DockerPortView>>,
+    docker_only: BTreeSet<oflh_core::Port>,
     identities: std::collections::HashMap<String, usize>,
     query_cache: Mutex<Option<CachedQuery>>,
     counts: (usize, usize, usize),
@@ -57,6 +60,26 @@ pub struct Dataset {
 impl Dataset {
     /// Build an immutable snapshot and its reusable indices.
     pub fn new(revision: u32, snapshot: Snapshot) -> Self {
+        Self::with_docker_ports(revision, snapshot, BTreeMap::new())
+    }
+
+    pub(crate) fn with_docker_ports(
+        revision: u32,
+        mut snapshot: Snapshot,
+        docker_ports: BTreeMap<oflh_core::Port, Vec<DockerPortView>>,
+    ) -> Self {
+        let mut docker_only: BTreeSet<_> = docker_ports.keys().cloned().collect();
+        for port in snapshot.processes.iter().flat_map(|process| &process.ports) {
+            docker_only.remove(port);
+        }
+        if !docker_only.is_empty() {
+            snapshot.processes.push(Process {
+                name: "Docker".into(),
+                ports: docker_only.iter().cloned().collect(),
+                ..Process::default()
+            });
+            snapshot.normalize();
+        }
         let indices = snapshot.processes.iter().map(ProcessIndex::new).collect();
         let identities = snapshot
             .processes
@@ -71,7 +94,16 @@ impl Dataset {
                 process
                     .ports
                     .iter()
-                    .map(|port| oflh_core::ports::PortIndex::new(process, port))
+                    .map(|port| {
+                        let index = oflh_core::ports::PortIndex::new(process, port);
+                        match docker_ports.get(port) {
+                            Some(publications) => index.with_labels(
+                                std::iter::once("Docker")
+                                    .chain(publications.iter().map(|item| item.name.as_str())),
+                            ),
+                            None => index,
+                        }
+                    })
                     .collect()
             })
             .collect();
@@ -96,6 +128,8 @@ impl Dataset {
             query_cache: Mutex::new(None),
             counts,
             port_indices,
+            docker_ports,
+            docker_only,
             identities,
             revision,
             snapshot,
@@ -470,16 +504,60 @@ impl Dataset {
         let port = &self.snapshot.processes[process_index].ports[port_index];
         let endpoint = std::net::SocketAddr::new(port.address, port.number).to_string();
         row.key = format!("{}/{}-{endpoint}", row.process_key, port.protocol.label());
+        let docker_only = self.docker_only.contains(port);
+        if docker_only {
+            row.name = "Docker".into();
+        }
         row.port = Some(PortView {
             protocol: port.protocol.label(),
-            state: port.protocol.state(),
+            state: if docker_only {
+                ""
+            } else {
+                port.protocol.state()
+            },
             address: port.address.to_string(),
             number: port.number,
             endpoint,
             reference: self.path_ref(process_index, &format!("port-{port_index}")),
+            docker: self.docker_ports.get(port).cloned().unwrap_or_default(),
+            docker_only,
+            can_stop_docker: self.can_stop_docker(port),
         });
         row
     }
+    fn can_stop_docker(&self, port: &oflh_core::Port) -> bool {
+        #[cfg(unix)]
+        {
+            self.docker_stop_target(port).is_some()
+        }
+        #[cfg(not(unix))]
+        {
+            let _ = port;
+            false
+        }
+    }
+
+    #[cfg(unix)]
+    pub(crate) fn docker_stop_target(
+        &self,
+        port: &oflh_core::Port,
+    ) -> Option<&oflh_platform::docker::PublishedPort> {
+        let [publication] = self.docker_ports.get(port)?.as_slice() else {
+            return None;
+        };
+        publication.binding.as_ref()
+    }
+
+    pub(crate) fn wait_port(&self, reference: &str) -> Result<u16, Failure> {
+        let port = self.port(reference)?;
+        if self.docker_only.contains(port) {
+            return Err(Failure::invalid(
+                "Waiting for Docker port publications is unavailable",
+            ));
+        }
+        Ok(port.number)
+    }
+
     pub(crate) fn port(&self, reference: &str) -> Result<&oflh_core::Port, Failure> {
         let parts: Vec<_> = reference.split(':').collect();
         if parts.len() != 3 || parts[0].parse::<u32>().ok() != Some(self.revision) {
@@ -1421,6 +1499,67 @@ mod port_tests {
         // File tables must not misrepresent port-only owners as target users.
         assert_eq!(dataset.page(&TableQuery::default()).unwrap().total, 1);
     }
+    #[test]
+    fn docker_publications_are_searchable_and_do_not_create_actionable_owners() {
+        let existing = fixture();
+        let native = existing.snapshot.processes[0].ports[1].clone();
+        let published = Port {
+            number: 3001,
+            ..native.clone()
+        };
+        let publication = DockerPortView {
+            name: "imgcompress".into(),
+            container_port: 5000,
+            #[cfg(unix)]
+            binding: None,
+        };
+        let dataset = Dataset::with_docker_ports(
+            4,
+            existing.snapshot,
+            BTreeMap::from([
+                (native, vec![publication.clone()]),
+                (published, vec![publication.clone()]),
+            ]),
+        );
+        let request = TableQuery {
+            ports: true,
+            text: "docker imgcompress".into(),
+            limit: 200,
+            ..TableQuery::default()
+        };
+        let page = dataset.page(&request).unwrap();
+        assert_eq!(page.total, 2); // The UDP socket on 8080 is independent.
+        let container = &page.rows[0];
+        let port = container.port.as_ref().unwrap();
+        assert_eq!(port.docker, vec![publication]);
+        assert!(port.docker_only);
+        assert_eq!(container.pid, 0);
+        assert!(!container.actionable);
+        assert!(dataset.wait_port(&port.reference).is_err());
+        assert_eq!(
+            dataset
+                .copy_text(&[], "endpoint", Some(&port.reference))
+                .unwrap(),
+            "[::1]:3001"
+        );
+
+        let native = &page.rows[1];
+        assert_eq!(native.pid, 42);
+        let port = native.port.as_ref().unwrap();
+        assert!(!port.docker_only);
+        assert_eq!(dataset.wait_port(&port.reference).unwrap(), 8080);
+        assert_eq!(
+            dataset
+                .page(&TableQuery {
+                    ports_path_only: true,
+                    ..request
+                })
+                .unwrap()
+                .total,
+            1,
+        );
+    }
+
     #[test]
     fn ipv6_copy_and_unknown_owner_safety_are_preserved() {
         let dataset = fixture();

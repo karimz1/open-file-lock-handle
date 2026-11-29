@@ -390,6 +390,19 @@ fn dismiss(service: Desktop<'_>) {
     service.dismiss();
 }
 #[tauri::command]
+fn prepare_docker_stop(
+    service: Desktop<'_>,
+    revision: u32,
+    reference: String,
+) -> Result<DockerStopConfirmation, Failure> {
+    service.prepare_docker_stop(revision, &reference)
+}
+#[tauri::command]
+async fn stop_docker(service: Desktop<'_>, ticket: String) -> Result<(), Failure> {
+    let service = service.inner().clone();
+    blocking(move || service.stop_docker(&ticket)).await
+}
+#[tauri::command]
 async fn terminate(service: Desktop<'_>, ticket: String) -> Result<Vec<ActionResult>, Failure> {
     let service = service.inner().clone();
     blocking(move || {
@@ -782,6 +795,8 @@ pub fn run(initial_target: Option<PathBuf>) -> Result<(), Box<dyn std::error::Er
             prepare_elevated,
             dismiss,
             terminate,
+            prepare_docker_stop,
+            stop_docker,
             recent,
             remove_recent,
             open_paypal,

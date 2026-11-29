@@ -231,7 +231,7 @@ const en = {
       "Windows resource users are not proven lock owners.",
     k_for: "for",
     k_full_path: "Full path",
-    k_github_profile: "GitHub profile",
+    k_open_karim_zouine_website: "Open Karim Zouine’s website",
     k_independent_project_by: "Independent project by",
     k_kernel_lock: "Kernel lock",
     k_know_what_s_using: "Know what’s using",
@@ -497,7 +497,7 @@ const en = {
     k_oldest_captured_parent_current_process_79d8937a:
       "Oldest captured parent → current process. Click a row to select its actions.",
     k_ports_are_local_tcp_listeners_and_bound_2b2ed776:
-      "Ports are local TCP listeners and bound UDP sockets, not proof of remote reachability. Permissions and network namespaces limit visibility; container port forwarding is not enumerated.",
+      "Ports are local TCP listeners and bound UDP sockets, not proof of remote reachability. Permissions and network namespaces limit visibility; the native socket scan does not enumerate container port forwarding.",
     k_process_ancestry: "Process ancestry",
     k_process_details: "Process details",
     k_process_details_2d6f7b50: "PROCESS DETAILS",
@@ -756,6 +756,13 @@ const en = {
       "Request sent · still running after 1.5 seconds",
     k_stopping_a_parent_may_close_its_childre_04c26acd:
       "Stopping a parent may close its children or your session.",
+    k_review_docker_stop: "Stop container…",
+    k_confirm_docker_stop: "Stop {{name}}?",
+    k_docker_stop_impact:
+      "This stops the entire container and its services on all published ports.",
+    k_stop_docker: "Stop container",
+    k_stop_docker_in_manager: "Stop the container in your container manager.",
+    k_docker_stopped: "Docker container stopped",
     k_terminate: "Terminate…",
     k_terminate_parent: "Terminate parent…",
     k_terminate_process: "Terminate process…",

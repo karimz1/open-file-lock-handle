@@ -1,4 +1,13 @@
-import type { Status } from "./api";
+import type { Row, Status } from "./api";
+
+export function portOwnerLabel(row: Row): string {
+  const publications = row.port?.docker;
+  if (!publications?.length) return row.name;
+  const containers = [...new Set(publications.map(({ name }) => name))];
+  const docker = `Docker · ${containers.join(", ")}`;
+  return row.port?.docker_only || !row.pid ? docker : `${row.name} · ${docker}`;
+}
+
 export const initialStatus: Status = {
   generation: 0,
   revision: 0,

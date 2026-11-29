@@ -39,11 +39,15 @@ export function Inspector({
   report,
   target,
   onWait,
+  onDockerStop,
+  dockerStopDisabled,
   waitDisabled,
   revealMatches = null,
   onRevealed,
 }: {
   onWait: (selection: WaitSelection) => void;
+  onDockerStop: (reference: string) => void;
+  dockerStopDisabled: boolean;
   waitDisabled: boolean;
   revealMatches?: object | null;
   onRevealed?: () => void;
@@ -422,21 +426,44 @@ export function Inspector({
               <h4>{t("inspector.k_selected_port")}</h4>
               <p className="mono detail-path">{row.port.endpoint}</p>
               <p>
-                {row.port.protocol} · {tValue(row.port.state)}
+                {row.port.protocol}
+                {row.port.state && ` · ${tValue(row.port.state)}`}
               </p>
-              <button
-                disabled={!current || !rowCurrent || waitDisabled}
-                onClick={() =>
-                  onWait({
-                    revision,
-                    target: { kind: "port", reference: row.port!.reference },
-                    display: `Port ${row.port!.number}`,
-                  })
-                }
-              >
-                <Hourglass size={13} />
-                {t("wait.k_port_action")}
-              </button>
+              {row.port.docker?.map(({ name, container_port }) => (
+                <p
+                  className="mono detail-path"
+                  key={`${name}:${container_port}`}
+                >
+                  Docker · {name} · {row.port!.number} → {container_port}/
+                  {row.port!.protocol}
+                </p>
+              ))}
+              {row.port.can_stop_docker && (
+                <button
+                  disabled={!current || !rowCurrent || dockerStopDisabled}
+                  onClick={() => onDockerStop(row.port!.reference)}
+                >
+                  {t("termination.k_review_docker_stop")}
+                </button>
+              )}
+              {row.port.docker?.length && !row.port.can_stop_docker ? (
+                <p>{t("termination.k_stop_docker_in_manager")}</p>
+              ) : null}
+              {!row.port.docker_only && (
+                <button
+                  disabled={!current || !rowCurrent || waitDisabled}
+                  onClick={() =>
+                    onWait({
+                      revision,
+                      target: { kind: "port", reference: row.port!.reference },
+                      display: `Port ${row.port!.number}`,
+                    })
+                  }
+                >
+                  <Hourglass size={13} />
+                  {t("wait.k_port_action")}
+                </button>
+              )}
             </section>
           ) : row.matching_files ? null : (
             <>

@@ -56,6 +56,7 @@ import {
   errorMessage,
   type ActionResult,
   type Confirmation,
+  type DockerStopConfirmation,
   type Details,
   type Failure,
   type Page,
@@ -392,6 +393,8 @@ export function App() {
     null,
   );
   const [confirmation, setConfirmation] = useState<Confirmation | null>(null);
+  const [dockerConfirmation, setDockerConfirmation] =
+    useState<DockerStopConfirmation | null>(null);
   const [ancestorOwner, setAncestorOwner] = useState<string | null>(null);
   const [resultContext, setResultContext] = useState<{
     confirmation: Confirmation;
@@ -989,6 +992,50 @@ export function App() {
       })
       .catch(report)
       .finally(() => setActing(false));
+  };
+  const selectedDockerPort =
+    view === "ports" &&
+    activeRow?.revision === status.revision &&
+    activeRow.queryKey === tableQueryKey &&
+    selected.size === 1 &&
+    selected.has(activeRow.row.process_key) &&
+    activeRow.row.port?.docker?.length
+      ? activeRow.row.port
+      : null;
+
+  const prepareDockerStop = (reference: string) => {
+    setContext(null);
+    setActing(true);
+    void api
+      .prepareDockerStop(status.revision, reference)
+      .then((value) => {
+        setActing(false);
+        setDockerConfirmation(value);
+      })
+      .catch((failure) => {
+        setActing(false);
+        report(failure);
+      });
+  };
+  const dismissDockerStop = () => {
+    if (acting) return;
+    setDockerConfirmation(null);
+    void api.dismiss().catch(report);
+  };
+  const stopDocker = () => {
+    if (!dockerConfirmation || acting) return;
+    setActing(true);
+    void api
+      .stopDocker(dockerConfirmation.ticket)
+      .then(() => {
+        setToast(t("termination.k_docker_stopped"));
+        runScan(api.refresh, "ports", false, true);
+      })
+      .catch(report)
+      .finally(() => {
+        setDockerConfirmation(null);
+        setActing(false);
+      });
   };
   const dismiss = () => {
     if (acting) return;
@@ -1827,34 +1874,55 @@ export function App() {
                   {selected.size > 0 ? (
                     <div className="selection-toolbar">
                       <strong>
-                        {selected.size}{" "}
-                        {selected.size === 1
-                          ? t("app.k_process_c2e2d662")
-                          : t("navigation.k_processes_da2c4eba")}{" "}
-                        {t("selection.k_selected")}
+                        {selectedDockerPort
+                          ? selectedDockerPort.docker
+                              ?.map(({ name }) => name)
+                              .join(", ")
+                          : `${selected.size} ${t(
+                              selected.size === 1
+                                ? "app.k_process_c2e2d662"
+                                : "navigation.k_processes_da2c4eba",
+                            )} ${t("selection.k_selected")}`}
                       </strong>
-                      <span className="muted">
-                        {t(
-                          "selection.k_may_include_processes_outside_this_view",
-                        )}
-                      </span>
+                      {!selectedDockerPort && (
+                        <span className="muted">
+                          {t(
+                            "selection.k_may_include_processes_outside_this_view",
+                          )}
+                        </span>
+                      )}
                       <button onClick={() => copy()}>
                         <Copy size={13} />
                         {t("selection.k_copy")}
                       </button>
-                      <button
-                        disabled={acting || inspectionLocked}
-                        onClick={() => prepare(false)}
-                      >
-                        {t("termination.k_terminate")}
-                      </button>
-                      <button
-                        className="danger-text"
-                        disabled={acting || inspectionLocked}
-                        onClick={() => prepare(true)}
-                      >
-                        {t("termination.k_force_terminate")}
-                      </button>
+                      {selectedDockerPort ? (
+                        selectedDockerPort.can_stop_docker && (
+                          <button
+                            disabled={acting || inspectionLocked}
+                            onClick={() =>
+                              prepareDockerStop(selectedDockerPort.reference)
+                            }
+                          >
+                            {t("termination.k_review_docker_stop")}
+                          </button>
+                        )
+                      ) : (
+                        <>
+                          <button
+                            disabled={acting || inspectionLocked}
+                            onClick={() => prepare(false)}
+                          >
+                            {t("termination.k_terminate")}
+                          </button>
+                          <button
+                            className="danger-text"
+                            disabled={acting || inspectionLocked}
+                            onClick={() => prepare(true)}
+                          >
+                            {t("termination.k_force_terminate")}
+                          </button>
+                        </>
+                      )}
                       <button
                         disabled={inspectionLocked}
                         onClick={() => setSelected(new Set())}
@@ -1900,6 +1968,8 @@ export function App() {
                     {details && (
                       <Inspector
                         onWait={setWaitSelection}
+                        onDockerStop={prepareDockerStop}
+                        dockerStopDisabled={acting || inspectionLocked}
                         waitDisabled={inspectionLocked || status.wait.waiting}
                         target={status.target}
                         revealMatches={
@@ -2445,7 +2515,7 @@ export function App() {
             {t("app.k_independent_project_by")}{" "}
             <button
               className="footer-profile"
-              title={`${t("app.k_open_cf9b7706")} Karim Zouine ${t("app.k_github_profile")}`}
+              title={t("app.k_open_karim_zouine_website")}
               onClick={() => void api.openProfile().catch(report)}
             >
               Karim Zouine
@@ -2627,7 +2697,7 @@ export function App() {
             {t("app.k_actions_for_pid")} {context.pid}
           </p>
           <div className="context-actions">
-            {(context.path || context.port) && (
+            {(context.path || (context.port && !context.port.docker_only)) && (
               <button
                 disabled={status.wait.waiting || inspectionLocked}
                 onClick={() => {
@@ -2771,7 +2841,18 @@ export function App() {
                   {t("inspector.k_inspect_owner_folder")}
                 </button>
               )}
-            {context.actionable && (
+            {context.port?.can_stop_docker && (
+              <>
+                <hr />
+                <button
+                  disabled={acting || inspectionLocked}
+                  onClick={() => prepareDockerStop(context.port!.reference)}
+                >
+                  {t("termination.k_review_docker_stop")}
+                </button>
+              </>
+            )}
+            {context.actionable && !context.port?.docker?.length && (
               <>
                 <hr />
                 <button onClick={() => prepare(false, [context.process_key])}>
@@ -2806,6 +2887,30 @@ export function App() {
               onClick={() => setShowThemeWelcome(false)}
             >
               {t("app.k_apply_theme")}
+            </button>
+          </div>
+        </Modal>
+      )}
+      {dockerConfirmation && (
+        <Modal
+          title={t("termination.k_confirm_docker_stop", {
+            name: dockerConfirmation.name,
+          })}
+          danger
+          close={dismissDockerStop}
+        >
+          <p>{t("termination.k_docker_stop_impact")}</p>
+          <div className="modal-actions">
+            <button
+              data-default-focus
+              disabled={acting}
+              onClick={dismissDockerStop}
+            >
+              {t("common.k_cancel")}
+            </button>
+            <button className="danger" disabled={acting} onClick={stopDocker}>
+              {acting && <LoaderCircle size={14} className="spin" />}
+              {t("termination.k_stop_docker")}
             </button>
           </div>
         </Modal>

@@ -47,6 +47,16 @@ pub struct PortIndex {
     number: String,
 }
 impl PortIndex {
+    /// Add provider names and other port-specific search metadata.
+    pub fn with_labels(mut self, labels: impl IntoIterator<Item = impl AsRef<str>>) -> Self {
+        self.fields.extend(
+            labels
+                .into_iter()
+                .map(|label| Field::new(label.as_ref(), true)),
+        );
+        self
+    }
+
     /// Build textual fields once per snapshot, preserving numeric-port matching separately.
     pub fn new(process: &Process, port: &Port) -> Self {
         Self {
