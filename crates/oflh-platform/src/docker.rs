@@ -159,12 +159,14 @@ fn json(endpoint: &Path, method: Method, path: &str, timeout: Duration) -> Resul
 
 /// Check whether a local Docker Engine responds to API requests.
 pub fn available() -> bool {
-    endpoint().is_some_and(|endpoint| {
-        matches!(
-            request(&endpoint, Method::GET, "/_ping", Duration::from_secs(2)),
-            Ok(Some((StatusCode::OK, _)))
-        )
-    })
+    endpoint().as_deref().is_some_and(available_at)
+}
+
+fn available_at(endpoint: &Path) -> bool {
+    matches!(
+        request(endpoint, Method::GET, "/_ping", Duration::from_secs(2)),
+        Ok(Some((StatusCode::OK, _)))
+    )
 }
 
 /// Discover published ports from the local Docker Engine on a background worker.
@@ -483,6 +485,20 @@ fn http_error(operation: &str, status: StatusCode, body: &[u8]) -> Error {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn missing_docker_endpoint_is_unavailable() {
+        let dir = tempfile::tempdir().unwrap();
+        #[cfg(unix)]
+        let missing = dir.path().join("missing-docker.sock");
+        #[cfg(windows)]
+        let missing = PathBuf::from(format!(
+            r"\\.\pipe\oflh-missing-docker-{}-{}",
+            std::process::id(),
+            dir.path().file_name().unwrap().to_string_lossy()
+        ));
+        assert!(!available_at(&missing));
+    }
 
     #[test]
     fn management_keeps_full_ids_and_distinguishes_unknown_storage() {

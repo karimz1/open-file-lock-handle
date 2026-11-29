@@ -298,9 +298,10 @@ const de: TranslationSchema<typeof en> = {
     k_your_files: "deine Dateien verwendet.",
   },
   docker: {
+    k_search: "Container suchen",
+    k_container_list: "Containerliste",
+    k_no_matches: "Keine passenden Container.",
     k_open_port: "Veröffentlichten Port per HTTP öffnen",
-    k_inventory:
-      "{{running}} laufen · {{total}} insgesamt · {{size}} in beschreibbaren Schichten",
     k_container: "Container",
     k_state: "Status",
     k_writable: "Beschreibbare Schicht",
@@ -318,11 +319,6 @@ const de: TranslationSchema<typeof en> = {
     k_running: "Läuft",
     k_stopped: "Gestoppt",
     k_created: "Erstellt",
-    k_sample: "CPU und RAM messen",
-    k_cpu: "CPU-Kapazität",
-    k_totals: "Laufende Container zusammen · CPU {{cpu}} · RAM {{memory}}",
-    k_partial_stats:
-      "Für einige Container konnten keine Messwerte erfasst werden.",
   },
   common: {
     k_any: "Beliebig",

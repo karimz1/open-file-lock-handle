@@ -143,6 +143,18 @@ test.beforeEach(async ({ page }) => {
       },
     ];
     const flags = new URLSearchParams(location.search);
+    if (flags.has("manyDocker")) {
+      for (let index = 1; index <= 40; index++) {
+        dockerContainers.push({
+          id: index.toString(16).padStart(64, "0"),
+          name: `worker-${index}`,
+          image: "example:worker",
+          state: "running",
+          writable_bytes: 0,
+          ports: [],
+        });
+      }
+    }
     if (flags.has("dockerPorts") || flags.has("dockerBackend")) {
       const native = flags.has("dockerBackend");
       portRows.push({
@@ -2668,7 +2680,7 @@ test("Ports show the Docker stop action for a Windows host listener", async ({
   ).toBeVisible();
 });
 
-test("Docker tab samples resources, manages containers, and previews cleanup", async ({
+test("Docker tab opens ports, manages containers, and previews cleanup", async ({
   page,
 }) => {
   await page.goto("/");
@@ -2684,8 +2696,9 @@ test("Docker tab samples resources, manages containers, and previews cleanup", a
     page.getByRole("heading", { name: "Recent targets", exact: true }),
   ).toBeVisible();
   await page.keyboard.press("Control+4");
-  const web = page.getByRole("row", { name: /web-fixture/ });
-  const old = page.getByRole("row", { name: /old-fixture/ });
+  const web = page.getByRole("row").filter({ hasText: "web-fixture" });
+  const old = page.getByRole("row").filter({ hasText: "old-fixture" });
+  await web.locator("summary").click();
   await expect(web).toContainText("0.0.0.0:3001 → 5000/TCP");
   await expect(web.locator(".docker-state")).toHaveAttribute(
     "data-state",
@@ -2719,10 +2732,6 @@ test("Docker tab samples resources, manages containers, and previews cleanup", a
     "title",
     "a".repeat(64),
   );
-  await page.getByRole("button", { name: "Measure CPU and RAM" }).click();
-  await expect(page.getByText(/Running containers combined/)).toContainText(
-    "12.5%",
-  );
 
   await web.getByRole("button", { name: "Stop container" }).click();
   await page
@@ -2751,6 +2760,32 @@ test("Docker tab samples resources, manages containers, and previews cleanup", a
   await expect(old).toHaveCount(0);
   await expect(page.getByText(/Docker reclaimed/)).toContainText("2.0 KiB");
   await expect(web).toContainText("Running");
+});
+
+test("Docker tab scrolls and filters containers in a short window", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 900, height: 500 });
+  await page.goto("/?manyDocker");
+  await page.getByRole("button", { name: "Docker", exact: true }).click();
+  const list = page.getByRole("region", { name: "Container list" });
+  await expect(list.getByRole("row")).toHaveCount(43);
+  expect(
+    await list.evaluate((node) => node.scrollHeight > node.clientHeight),
+  ).toBe(true);
+  await list.focus();
+  await page.keyboard.press("End");
+  await expect
+    .poll(() => list.evaluate((node) => node.scrollTop))
+    .toBeGreaterThan(0);
+  const last = list.getByRole("row").filter({ hasText: "worker-40" });
+  await expect(last).toBeInViewport();
+  const search = page.getByRole("searchbox", { name: "Search containers" });
+  await search.fill("worker-40");
+  await expect(list.getByRole("row")).toHaveCount(2);
+  await expect(last).toBeVisible();
+  await search.fill("no-such-container");
+  await expect(page.getByText("No matching containers.")).toBeVisible();
 });
 
 test("Docker tab stays hidden when the local engine is unavailable", async ({

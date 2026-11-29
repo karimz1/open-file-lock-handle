@@ -290,9 +290,10 @@ const en = {
     k_your_files: "your files.",
   },
   docker: {
+    k_search: "Search containers",
+    k_container_list: "Container list",
+    k_no_matches: "No matching containers.",
     k_open_port: "Open published port via HTTP",
-    k_inventory:
-      "{{running}} running · {{total}} total · {{size}} in writable layers",
     k_container: "Container",
     k_state: "State",
     k_writable: "Writable layer",
@@ -310,10 +311,6 @@ const en = {
     k_running: "Running",
     k_stopped: "Stopped",
     k_created: "Created",
-    k_sample: "Measure CPU and RAM",
-    k_cpu: "CPU capacity",
-    k_totals: "Running containers combined · CPU {{cpu}} · RAM {{memory}}",
-    k_partial_stats: "Some containers could not be sampled.",
   },
   common: {
     k_any: "Any",

@@ -181,10 +181,8 @@ the process's ports are gone. Clear the scope to see everything again.
 ## Docker
 
 Open **Docker** in the sidebar or press `Ctrl+4` to list running and stopped containers on the
-local Engine. The table includes the name, container ID, image, state,
-published ports, and writable layer size. Select **Measure CPU and RAM** to
-sample running containers and see their combined usage. CPU is a percentage
-of total capacity inside the Docker host or VM.
+local Engine. Search the list by name, image, ID, status, or host port.
+Expand a container to see its image, ID, published ports, and writable layer size.
 
 Click a published TCP port to open the host address and port over HTTP in
 your browser. Wildcard addresses open on the corresponding loopback address.

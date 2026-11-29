@@ -279,8 +279,10 @@ const zh: TranslationSchema<typeof en> = {
     k_your_files: "你的文件。",
   },
   docker: {
+    k_search: "搜索容器",
+    k_container_list: "容器列表",
+    k_no_matches: "没有匹配的容器。",
     k_open_port: "通过 HTTP 打开已发布的端口",
-    k_inventory: "{{running}} 个运行中 · 共 {{total}} 个 · 可写层占用 {{size}}",
     k_container: "容器",
     k_state: "状态",
     k_writable: "可写层",
@@ -297,10 +299,6 @@ const zh: TranslationSchema<typeof en> = {
     k_running: "运行中",
     k_stopped: "已停止",
     k_created: "已创建",
-    k_sample: "测量 CPU 和内存",
-    k_cpu: "CPU 容量",
-    k_totals: "运行中的容器合计 · CPU {{cpu}} · 内存 {{memory}}",
-    k_partial_stats: "未能获取部分容器的用量。",
   },
   common: {
     k_any: "任意",

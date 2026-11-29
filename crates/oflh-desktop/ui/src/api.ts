@@ -271,17 +271,12 @@ export interface DockerContainer {
     destination: number;
   }[];
 }
-export interface DockerStats {
-  cpu_percent: number | null;
-  memory_bytes: number | null;
-}
 
 export const api = {
   dockerContainers: () => invoke<DockerContainer[]>("docker_containers"),
   dockerAvailable: () => invoke<boolean>("docker_available"),
   openDockerPort: (address: string, port: number) =>
     invoke<void>("open_docker_port", { address, port }),
-  dockerStats: (id: string) => invoke<DockerStats>("docker_stats", { id }),
   dockerSetRunning: (id: string, running: boolean) =>
     invoke<void>("docker_set_running", { id, running }),
   dockerPruneStopped: () => invoke<number>("docker_prune_stopped"),
