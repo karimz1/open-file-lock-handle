@@ -37,7 +37,7 @@ Open a target in any of these ways:
 - Type or paste a path into the target box and press `Enter` or choose
   **Inspect**. Surrounding quotes, such as those added by Windows
   **Copy as path**, are removed.
-- Pick one of your last twelve targets under **Recent targets** (`Ctrl+4`).
+- Pick one of your last twelve targets under **Recent targets** (`Ctrl+5`).
 - On Windows, right-click a file and choose **Inspect file**, or right-click a
   folder, a drive, or the empty area of a folder window and choose
   **Inspect folder**. See [Explorer context menu](#explorer-context-menu).
@@ -157,8 +157,10 @@ processes, with the selected process's details beside the list.
 owning process. It does not show established connections or tell you whether a
 port is reachable from another machine.
 
-On Linux and macOS, the desktop app also checks the default local Docker socket
-when it is accessible. Look for **Docker** and the container name in the port
+The desktop app checks the local Docker Engine when it is accessible, including
+Docker Desktop with the WSL2 backend through the Windows Docker named pipe.
+On Linux and macOS, it checks the local Docker Desktop or system Unix socket.
+Look for **Docker** and the container name in the port
 list. The details show the host port and destination port inside the container.
 You can include the container name in a port search. A Docker publication can
 appear even when the native scan finds no matching socket or process. When a
@@ -175,6 +177,25 @@ only** keeps owners that also use the inspected path.
 Opening **Local ports** from a process's details scopes the view to that one
 process. The scope survives refresh and termination, so an empty list confirms
 the process's ports are gone. Clear the scope to see everything again.
+
+## Docker
+
+Open **Docker** in the sidebar or press `Ctrl+4` to list running and stopped containers on the
+local Engine. The table includes the name, container ID, image, state,
+published ports, and writable layer size. Select **Measure CPU and RAM** to
+sample running containers and see their combined usage. CPU is a percentage
+of total capacity inside the Docker host or VM.
+
+Click a published TCP port to open the host address and port over HTTP in
+your browser. Wildcard addresses open on the corresponding loopback address.
+Use **Refresh** in the top bar or press **F5** to reload the container list.
+The sidebar shows **Docker** when the local Engine responds.
+
+You can start existing containers or stop them gracefully. **Remove stopped
+containers** previews the current count and writable layer size before
+confirmation, then reports the space Docker reclaimed. The estimate covers
+writable layers. This action deletes stopped containers and their writable
+changes, and keeps images, volumes, and build cache.
 
 ## Selection and copying
 
@@ -322,7 +343,7 @@ error.
 | --- | --- |
 | `Ctrl+O` / `Ctrl+Shift+O` | Open file / open folder |
 | `Ctrl+Shift+N` | Open a new OFLH window |
-| `Ctrl+1` … `Ctrl+4` | Processes / File usages / Ports / Recent targets |
+| `Ctrl+1` … `Ctrl+5` | Processes / File usages / Ports / Docker / Recent targets |
 | `Ctrl+Tab` / `Ctrl+Shift+Tab` | Next / previous view |
 | `Ctrl+F` or `/` | Focus search |
 | `F5` or `Ctrl+R` | Refresh |

@@ -3413,14 +3413,20 @@ name = "oflh-platform"
 version = "0.9.1"
 dependencies = [
  "cc",
+ "http-body-util",
+ "hyper",
+ "hyper-util",
  "libc",
  "netstat2",
  "oflh-core",
  "reqwest",
  "rustix",
+ "serde",
  "serde_json",
  "tempfile",
  "thiserror 2.0.21",
+ "time",
+ "tokio",
  "windows-sys 0.61.2",
  "x11rb",
 ]

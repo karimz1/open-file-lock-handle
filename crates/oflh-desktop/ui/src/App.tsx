@@ -40,6 +40,7 @@ import {
   Maximize2,
   Minimize2,
   Network,
+  Package,
   PanelLeftClose,
   PanelLeftOpen,
   RefreshCw,
@@ -74,6 +75,7 @@ import { fileUsageNoticeKeys } from "./coverageNotice";
 import { normalizeTypedPath } from "./targetPath";
 import { TargetHelp } from "./TargetHelp";
 import { Inspector } from "./Inspector";
+import { DockerPanel } from "./DockerPanel";
 import { useDebouncedValue } from "./useDebouncedValue";
 import { useStableCallback } from "./useStableCallback";
 import { Modal } from "./Modal";
@@ -104,7 +106,8 @@ import {
   type MessageKey,
 } from "./i18n";
 
-type View = "ports" | "processes" | "handles" | "history" | "settings";
+type View =
+  "ports" | "processes" | "handles" | "history" | "settings" | "docker";
 const AboutDialog = lazy(() =>
   import("./AboutDialog").then((module) => ({ default: module.AboutDialog })),
 );
@@ -262,6 +265,23 @@ export function App() {
   const [backgroundScan, setBackgroundScan] = useState(false);
   const backgroundRevision = useRef(0);
   const [view, setView] = useState<View>("processes");
+  const [dockerRefresh, setDockerRefresh] = useState(0);
+  const [dockerAvailable, setDockerAvailable] = useState(false);
+  const checkDocker = useCallback(() => {
+    void api
+      .dockerAvailable()
+      .catch(() => false)
+      .then((available) => {
+        setDockerAvailable(available);
+        if (!available)
+          setView((current) => (current === "docker" ? "processes" : current));
+      });
+  }, []);
+  useEffect(() => {
+    checkDocker();
+    window.addEventListener("focus", checkDocker);
+    return () => window.removeEventListener("focus", checkDocker);
+  }, [checkDocker]);
   const dropTarget = useRef<(request: number) => void>(() => {});
   const [gridRevision, setGridRevision] = useState(0);
   // A failed page ends presentation work without making stale rows actionable.
@@ -742,7 +762,15 @@ export function App() {
         setStartingScan(false);
       });
   };
-  const refresh = () => runScan(() => api.refresh(), view, false);
+  const refresh = () => {
+    if (view === "docker") {
+      checkDocker();
+      setDockerRefresh((generation) => generation + 1);
+    } else {
+      checkDocker();
+      if (status.revision) runScan(() => api.refresh(), view, false);
+    }
+  };
   const closeInspection = () => {
     if (scanUnavailable || scanRequestPending.current || acting) return;
     scanRequestPending.current = true;
@@ -1156,10 +1184,18 @@ export function App() {
         (event.target instanceof HTMLElement && event.target.isContentEditable);
       const command = event.metaKey || event.ctrlKey;
       if (
+        view === "docker" &&
+        (event.key === "F5" || (command && event.key.toLowerCase() === "r"))
+      ) {
+        event.preventDefault();
+        refresh();
+        return;
+      }
+      if (
         inspectionLocked &&
         (event.key === "F5" ||
           (command &&
-            (/^[1-4]$/.test(event.key) ||
+            (/^[1-5]$/.test(event.key) ||
               ["r", "o", "n", ",", "tab"].includes(event.key.toLowerCase()) ||
               event.key === "Tab")) ||
           (!backgroundScan &&
@@ -1179,19 +1215,27 @@ export function App() {
         !editing &&
         command &&
         !event.shiftKey &&
-        /^[1-4]$/.test(event.key)
+        /^[1-5]$/.test(event.key)
       ) {
         event.preventDefault();
         changeView(
-          (["processes", "handles", "ports", "history"] as const)[
+          (["processes", "handles", "ports", "docker", "history"] as const)[
             Number(event.key) - 1
           ],
         );
       } else if (!editing && event.ctrlKey && event.key === "Tab") {
         event.preventDefault();
-        const views = ["processes", "handles", "ports", "history"] as const;
+        const views = (
+          ["processes", "handles", "ports", "docker", "history"] as const
+        ).filter((item) => item !== "docker" || dockerAvailable);
         const index = views.findIndex((item) => item === view);
-        changeView(views[(index + (event.shiftKey ? 3 : 1) + 4) % 4]);
+        const next =
+          index < 0
+            ? event.shiftKey
+              ? views.length - 1
+              : 0
+            : (index + (event.shiftKey ? -1 : 1) + views.length) % views.length;
+        changeView(views[next]);
       } else if (
         !editing &&
         command &&
@@ -1218,7 +1262,7 @@ export function App() {
         event.key === "F5"
       ) {
         event.preventDefault();
-        if (status.revision) refresh();
+        refresh();
       } else if (command && event.key.toLowerCase() === "o") {
         event.preventDefault();
         runScan(() => api.choose(event.shiftKey));
@@ -1269,6 +1313,7 @@ export function App() {
     }
   };
   const changeView = (next: View) => {
+    if (next === "docker" && !dockerAvailable) return;
     if (
       inspectionLocked ||
       statusRef.current.scanning ||
@@ -1279,7 +1324,8 @@ export function App() {
     setScope(null);
     setSort("relevance");
     setDescending(false);
-    if (next === "settings" || next === "history") setMaximized(false);
+    if (next === "settings" || next === "history" || next === "docker")
+      setMaximized(false);
     if (next === "ports" && !status.revision && !status.scanning)
       runScan(() => api.ports(), "ports");
   };
@@ -1321,7 +1367,9 @@ export function App() {
             />
           )}
           <button
-            disabled={!status.revision || scanUnavailable}
+            disabled={
+              view !== "docker" && (!status.revision || scanUnavailable)
+            }
             onClick={refresh}
             title={`${t("status.k_refresh")} (${modifier}+R ${t("common.k_or")} F5)`}
           >
@@ -1401,14 +1449,25 @@ export function App() {
             <span className="nav-badge">{status.ports || ""}</span>
             {shortcut("3")}
           </button>
+          {dockerAvailable && (
+            <button
+              title={`Docker (${modifier}+4)`}
+              className={view === "docker" ? "active" : ""}
+              onClick={() => changeView("docker")}
+            >
+              <Package size={17} />
+              <span className="nav-label">Docker</span>
+              {shortcut("4")}
+            </button>
+          )}
           <button
-            title={`${t("history.k_recent_targets")} (${modifier}+4)`}
+            title={`${t("history.k_recent_targets")} (${modifier}+5)`}
             className={view === "history" ? "active" : ""}
             onClick={() => changeView("history")}
           >
             <History size={17} />
             <span className="nav-label">{t("history.k_recent_targets")}</span>
-            {shortcut("4")}
+            {shortcut("5")}
           </button>
           {view !== "ports" && (
             <>
@@ -2093,6 +2152,18 @@ export function App() {
                 </>
               )}
             </>
+          ) : view === "docker" ? (
+            <DockerPanel
+              refreshGeneration={dockerRefresh}
+              onContainerChanged={() => {
+                if (
+                  status.revision &&
+                  statusRef.current.revision === status.revision &&
+                  !statusRef.current.scanning
+                )
+                  runScan(api.refresh, "ports", false, true);
+              }}
+            />
           ) : view === "history" ? (
             <div className="content-page">
               <span className="eyebrow">{t("history.k_saved_history")}</span>
@@ -2368,7 +2439,7 @@ export function App() {
                   <dt>
                     {t("history.k_processes_file_usages_ports_recent_targets")}
                   </dt>
-                  <dd>{modifier}+1 / 2 / 3 / 4</dd>
+                  <dd>{modifier}+1 / 2 / 3 / 4 / 5</dd>
                   <dt>{t("navigation.k_next_previous_workspace")}</dt>
                   <dd>Ctrl+Tab / Ctrl+Shift+Tab</dd>
                   <dt>{t("inspector.k_toggle_selected_process_details")}</dt>

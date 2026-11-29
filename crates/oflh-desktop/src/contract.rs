@@ -655,7 +655,6 @@ pub struct DockerPortView {
     pub name: String,
     /// Port inside the container.
     pub container_port: u16,
-    #[cfg(unix)]
     #[serde(skip)]
     pub(crate) binding: Option<oflh_platform::docker::PublishedPort>,
 }

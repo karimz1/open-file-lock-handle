@@ -73,7 +73,6 @@ impl WaitJob {
         oflh_core::check::CheckTarget::select(self.path.is_some(), false, self.port)
     }
 }
-#[cfg(unix)]
 struct PendingDockerStop {
     ticket: String,
     revision: u32,
@@ -94,7 +93,6 @@ struct State {
     recent: Vec<(u32, PathBuf)>,
     error: Option<Failure>,
     action: Option<PendingAction>,
-    #[cfg(unix)]
     docker_stop: Option<PendingDockerStop>,
     admin_recovery: Option<PendingAction>,
     next_ticket: u64,
@@ -198,7 +196,6 @@ impl Service {
                 action: None,
                 admin_recovery: None,
                 next_ticket: 0,
-                #[cfg(unix)]
                 docker_stop: None,
                 ancestry: None,
                 wait: None,
@@ -772,10 +769,7 @@ impl Service {
         state.target = None;
         state.error = None;
         state.action = None;
-        #[cfg(unix)]
-        {
-            state.docker_stop = None;
-        }
+        state.docker_stop = None;
         state.admin_recovery = None;
         state.ancestry = None;
         Ok(status(&state))
@@ -1116,69 +1110,49 @@ impl Service {
         revision: u32,
         reference: &str,
     ) -> Result<DockerStopConfirmation, Failure> {
-        #[cfg(unix)]
-        {
-            let mut state = self.shared.lock();
-            if state.scanning || state.dataset.revision != revision {
-                return Err(Failure::from(Error::Changed));
-            }
-            let port = state.dataset.port(reference)?;
-            let binding = state
-                .dataset
-                .docker_stop_target(port)
-                .cloned()
-                .ok_or_else(|| {
-                    Failure::invalid("No unique Docker container is available for this port")
-                })?;
-            state.next_ticket = state.next_ticket.checked_add(1).ok_or_else(|| {
-                Failure::invalid("Restart the application to perform another action")
+        let mut state = self.shared.lock();
+        if state.scanning || state.dataset.revision != revision {
+            return Err(Failure::from(Error::Changed));
+        }
+        let port = state.dataset.port(reference)?;
+        let binding = state
+            .dataset
+            .docker_stop_target(port)
+            .cloned()
+            .ok_or_else(|| {
+                Failure::invalid("No unique Docker container is available for this port")
             })?;
-            let ticket = format!("docker-{}", state.next_ticket);
-            let name = oflh_core::safe(&binding.name);
-            state.docker_stop = Some(PendingDockerStop {
-                ticket: ticket.clone(),
-                revision,
-                binding,
-            });
-            Ok(DockerStopConfirmation { ticket, name })
-        }
-        #[cfg(not(unix))]
-        {
-            let _ = (revision, reference);
-            Err(Failure::invalid(
-                "Docker actions are unavailable on this platform",
-            ))
-        }
+        state.next_ticket = state
+            .next_ticket
+            .checked_add(1)
+            .ok_or_else(|| Failure::invalid("Restart the application to perform another action"))?;
+        let ticket = format!("docker-{}", state.next_ticket);
+        let name = oflh_core::safe(&binding.name);
+        state.docker_stop = Some(PendingDockerStop {
+            ticket: ticket.clone(),
+            revision,
+            binding,
+        });
+        Ok(DockerStopConfirmation { ticket, name })
     }
 
     /// Consume the confirmation before requesting a stop from Docker.
     pub fn stop_docker(&self, ticket: &str) -> Result<(), Failure> {
-        #[cfg(unix)]
-        {
-            let binding = {
-                let mut state = self.shared.lock();
-                let expired =
-                    || Failure::invalid("Confirmation expired; review the selection again");
-                let pending = state
-                    .docker_stop
-                    .as_ref()
-                    .filter(|pending| pending.ticket == ticket)
-                    .ok_or_else(expired)?;
-                if state.scanning || state.dataset.revision != pending.revision {
-                    return Err(expired());
-                }
-                state.docker_stop.take().ok_or_else(expired)?.binding
-            };
-            oflh_platform::docker::stop_container(&binding, &Cancellation::default())
-                .map_err(Failure::from)
-        }
-        #[cfg(not(unix))]
-        {
-            let _ = ticket;
-            Err(Failure::invalid(
-                "Docker actions are unavailable on this platform",
-            ))
-        }
+        let binding = {
+            let mut state = self.shared.lock();
+            let expired = || Failure::invalid("Confirmation expired; review the selection again");
+            let pending = state
+                .docker_stop
+                .as_ref()
+                .filter(|pending| pending.ticket == ticket)
+                .ok_or_else(expired)?;
+            if state.scanning || state.dataset.revision != pending.revision {
+                return Err(expired());
+            }
+            state.docker_stop.take().ok_or_else(expired)?.binding
+        };
+        oflh_platform::docker::stop_container(&binding, &Cancellation::default())
+            .map_err(Failure::from)
     }
 
     /// Invalidate an outstanding confirmation without sending any process signal.
@@ -1186,10 +1160,7 @@ impl Service {
         {
             let mut state = self.shared.lock();
             state.action = None;
-            #[cfg(unix)]
-            {
-                state.docker_stop = None;
-            }
+            state.docker_stop = None;
         }
         self.sessions.dismiss();
     }
@@ -1428,34 +1399,25 @@ fn docker_ports(
     snapshot: &mut Snapshot,
     cancel: &Cancellation,
 ) -> Result<BTreeMap<oflh_core::Port, Vec<DockerPortView>>, Failure> {
-    #[cfg(unix)]
-    {
-        let mut ports = BTreeMap::<_, Vec<_>>::new();
-        match oflh_platform::docker::published_ports(cancel) {
-            Ok(bindings) => {
-                for binding in bindings {
-                    let publication = DockerPortView {
-                        name: oflh_core::safe(&binding.name),
-                        container_port: binding.container_port,
-                        binding: Some(binding.clone()),
-                    };
-                    let matching = ports.entry(binding.host).or_default();
-                    if !matching.contains(&publication) {
-                        matching.push(publication);
-                    }
+    let mut ports = BTreeMap::<_, Vec<_>>::new();
+    match oflh_platform::docker::published_ports(cancel) {
+        Ok(bindings) => {
+            for binding in bindings {
+                let publication = DockerPortView {
+                    name: oflh_core::safe(&binding.name),
+                    container_port: binding.container_port,
+                    binding: Some(binding.clone()),
+                };
+                let matching = ports.entry(binding.host).or_default();
+                if !matching.contains(&publication) {
+                    matching.push(publication);
                 }
             }
-            Err(oflh_core::Error::Cancelled) => return Err(oflh_core::Error::Cancelled.into()),
-            Err(error) => snapshot.warnings.push(error.to_string()),
         }
-        Ok(ports)
+        Err(oflh_core::Error::Cancelled) => return Err(oflh_core::Error::Cancelled.into()),
+        Err(error) => snapshot.warnings.push(error.to_string()),
     }
-    #[cfg(not(unix))]
-    {
-        let _ = snapshot;
-        cancel.check().map_err(Failure::from)?;
-        Ok(BTreeMap::new())
-    }
+    Ok(ports)
 }
 
 fn cancel_scan(state: &mut State) {
@@ -2779,7 +2741,6 @@ mod tests {
         );
     }
     #[test]
-    #[cfg(unix)]
     fn docker_stop_requires_a_captured_port_and_confirmation() {
         let (service, _) = action_service();
         let revision = service.status().revision;
@@ -2998,7 +2959,7 @@ mod tests {
     #[test]
     fn move_and_rename_return_the_actual_result_and_cannot_be_replayed() {
         let root = tempfile::tempdir().unwrap();
-        let original = root.path().join("Bestätigung.pdf");
+        let original = root.path().join("BestÃ¤tigung.pdf");
         let folder = root.path().join("destination");
         std::fs::write(&original, b"keep").unwrap();
         std::fs::create_dir(&folder).unwrap();
@@ -3017,7 +2978,7 @@ mod tests {
             actual,
             std::fs::canonicalize(folder)
                 .unwrap()
-                .join("Bestätigung.pdf")
+                .join("BestÃ¤tigung.pdf")
         );
         assert_eq!(std::fs::read(&actual).unwrap(), b"keep");
         assert!(!original.exists());
@@ -3030,14 +2991,14 @@ mod tests {
         let renamed = service
             .wait_follow_up_with_backend(
                 1,
-                WaitFollowUp::Rename("Neue Bestätigung.pdf".into()),
+                WaitFollowUp::Rename("Neue BestÃ¤tigung.pdf".into()),
                 &mut Recorder::default(),
             )
             .unwrap()
             .unwrap();
         assert_eq!(
             renamed,
-            actual.parent().unwrap().join("Neue Bestätigung.pdf")
+            actual.parent().unwrap().join("Neue BestÃ¤tigung.pdf")
         );
         assert_eq!(std::fs::read(renamed).unwrap(), b"keep");
         assert!(!actual.exists());

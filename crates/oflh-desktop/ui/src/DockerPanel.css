@@ -1,0 +1,89 @@
+.docker-summary {
+  padding: 1rem;
+  background: var(--accent-bg);
+  border: 1px solid var(--border);
+  border-radius: 0.65rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.docker-actions {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-block: 0.85rem;
+}
+
+.docker-table {
+  overflow-x: auto;
+  border: 1px solid var(--border);
+  border-radius: 0.65rem;
+  background: var(--panel);
+}
+
+.docker-table table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+}
+
+.docker-table th,
+.docker-table td {
+  padding: 0.65rem;
+  border-bottom: 1px solid var(--border);
+  overflow-wrap: anywhere;
+}
+
+.docker-table th small {
+  display: block;
+  font-weight: normal;
+}
+
+.docker-table thead {
+  background: var(--sidebar);
+}
+
+.docker-table tbody tr:last-child > * {
+  border-bottom: 0;
+}
+
+.docker-table .docker-row-action {
+  text-align: end;
+}
+.docker-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45em;
+}
+
+.docker-state::before {
+  content: "";
+  width: 0.65em;
+  height: 0.65em;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.docker-state[data-state="running"]::before {
+  background: #2e9b50;
+}
+
+.docker-state:is(
+    [data-state="exited"],
+    [data-state="created"],
+    [data-state="dead"]
+  )::before {
+  background: #d84b50;
+}
+
+.docker-ports {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.docker-port {
+  text-align: left;
+  color: var(--accent);
+}

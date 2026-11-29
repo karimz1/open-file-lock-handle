@@ -60,6 +60,32 @@ test.beforeEach(async ({ page }) => {
     let callbackId = 0;
     let terminated = false;
     let dockerStopped = false;
+    const dockerContainers = [
+      {
+        id: "a".repeat(64),
+        name: "web-fixture",
+        image: "example:web",
+        state: "running",
+        writable_bytes: 1024,
+        ports: [
+          {
+            address: "0.0.0.0",
+            number: 3001,
+            destination: 5000,
+            protocol: "TCP",
+          },
+          { address: "::", number: 5353, destination: 53, protocol: "UDP" },
+        ],
+      },
+      {
+        id: "b".repeat(64),
+        name: "old-fixture",
+        image: "example:old",
+        state: "exited",
+        writable_bytes: 2048,
+        ports: [],
+      },
+    ];
     let refreshCount = 0;
     const processRows = Array.from({ length: 1500 }, (_, index) => ({
       key: `${4000 + index}:18446744073709551615:0/exe`,
@@ -116,19 +142,23 @@ test.beforeEach(async ({ page }) => {
         },
       },
     ];
-    if (new URLSearchParams(location.search).has("dockerPorts")) {
+    const flags = new URLSearchParams(location.search);
+    if (flags.has("dockerPorts") || flags.has("dockerBackend")) {
+      const native = flags.has("dockerBackend");
       portRows.push({
-        ...portRows[1],
-        key: "0:0:0/TCP-0.0.0.0:3001",
-        name: "Docker",
+        ...(native ? processRows[0] : portRows[1]),
+        key: native
+          ? "4000:18446744073709551615:0/TCP-0.0.0.0:3001"
+          : "0:0:0/TCP-0.0.0.0:3001",
+        name: native ? "com.docker.backend.exe" : "Docker",
         port: {
           protocol: "TCP",
-          state: "",
+          state: native ? "LISTEN" : "",
           address: "0.0.0.0",
           number: 3001,
           endpoint: "0.0.0.0:3001",
-          reference: "1:1:port-1",
-          docker_only: true,
+          reference: native ? "1:0:port-1" : "1:1:port-1",
+          docker_only: !native,
           can_stop_docker: true,
           docker: [{ name: "imgcompress", container_port: 5000 }],
         } as (typeof portRows)[number]["port"],
@@ -541,6 +571,24 @@ test.beforeEach(async ({ page }) => {
               details:
                 "Opening the folder failed: Access is denied. (os error 5)\nRust backtrace: fixture stack",
             };
+          }
+          if (command === "docker_available") return !flags.has("noDocker");
+          if (command === "docker_containers") return dockerContainers;
+          if (command === "open_docker_port") return;
+          if (command === "docker_stats")
+            return { cpu_percent: 12.5, memory_bytes: 1048576 };
+          if (command === "docker_set_running") {
+            const container = dockerContainers.find(({ id }) => id === args.id);
+            if (!container) throw new Error("Unknown Docker container");
+            container.state = args.running ? "running" : "exited";
+            return;
+          }
+          if (command === "docker_prune_stopped") {
+            const index = dockerContainers.findIndex(
+              ({ state }) => state === "exited",
+            );
+            if (index < 0) throw new Error("No stopped Docker container");
+            return dockerContainers.splice(index, 1)[0].writable_bytes;
           }
           if (command === "prepare_docker_stop") {
             const row = portRows.find(
@@ -2576,6 +2624,11 @@ test("Ports show the Docker container and destination port", async ({
 
   await label.click();
   const toolbar = page.locator(".selection-toolbar");
+  const clear = await toolbar
+    .getByRole("button", { name: "Deselect all" })
+    .boundingBox();
+  const bounds = await toolbar.boundingBox();
+  expect(bounds!.x + bounds!.width - clear!.x - clear!.width).toBeLessThan(20);
   await expect(toolbar.getByRole("button", { name: /terminate/i })).toHaveCount(
     0,
   );
@@ -2589,6 +2642,137 @@ test("Ports show the Docker container and destination port", async ({
     { command: "stop_docker", args: { ticket: "docker-test" } },
   ]);
   expect(calls.some((call: any) => call.command === "terminate")).toBe(false);
+});
+
+test("Ports show the Docker stop action for a Windows host listener", async ({
+  page,
+}) => {
+  await page.goto("/?dockerBackend");
+  await page.getByRole("button", { name: /^Ports/ }).click();
+  const grid = page.getByRole("grid", {
+    name: "Local TCP listeners and UDP bindings",
+  });
+  await grid
+    .getByRole("button", { name: /com\.docker\.backend\.exe.*imgcompress/ })
+    .click();
+  const inspector = page.getByRole("complementary", {
+    name: "Process details",
+  });
+  await expect(inspector.getByText(/imgcompress.*3001/)).toBeVisible();
+  await expect(
+    inspector.getByRole("button", { name: "Terminate process…" }),
+  ).toHaveCount(0);
+  await inspector.getByRole("button", { name: "Stop container…" }).click();
+  await expect(
+    page.getByRole("dialog", { name: "Stop imgcompress?" }),
+  ).toBeVisible();
+});
+
+test("Docker tab samples resources, manages containers, and previews cleanup", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await expect(
+    page.getByRole("button", { name: "Docker", exact: true }),
+  ).toBeVisible();
+  await page.keyboard.press("Control+4");
+  await expect(
+    page.getByRole("heading", { name: "Docker", exact: true }),
+  ).toBeVisible();
+  await page.keyboard.press("Control+5");
+  await expect(
+    page.getByRole("heading", { name: "Recent targets", exact: true }),
+  ).toBeVisible();
+  await page.keyboard.press("Control+4");
+  const web = page.getByRole("row", { name: /web-fixture/ });
+  const old = page.getByRole("row", { name: /old-fixture/ });
+  await expect(web).toContainText("0.0.0.0:3001 → 5000/TCP");
+  await expect(web.locator(".docker-state")).toHaveAttribute(
+    "data-state",
+    "running",
+  );
+  await expect(old.locator(".docker-state")).toHaveAttribute(
+    "data-state",
+    "exited",
+  );
+  await web.getByRole("button", { name: "0.0.0.0:3001 → 5000/TCP" }).click();
+  await expect(web.getByRole("button", { name: /UDP/ })).toHaveCount(0);
+  const calls = () => page.evaluate(() => (window as any).__testCalls);
+  expect(
+    (await calls()).find((call: any) => call.command === "open_docker_port")
+      ?.args,
+  ).toEqual({
+    address: "0.0.0.0",
+    port: 3001,
+  });
+  const refresh = page.getByRole("button", { name: "Refresh", exact: true });
+  await expect(refresh).toHaveCount(1);
+  const count = async () =>
+    (await calls()).filter((call: any) => call.command === "docker_containers")
+      .length;
+  const initial = await count();
+  await page.keyboard.press("F5");
+  await expect.poll(count).toBe(initial + 1);
+  await refresh.click();
+  await expect.poll(count).toBe(initial + 2);
+  await expect(web.locator("code").first()).toHaveAttribute(
+    "title",
+    "a".repeat(64),
+  );
+  await page.getByRole("button", { name: "Measure CPU and RAM" }).click();
+  await expect(page.getByText(/Running containers combined/)).toContainText(
+    "12.5%",
+  );
+
+  await web.getByRole("button", { name: "Stop container" }).click();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Stop container" })
+    .click();
+  await expect(web).toContainText("Stopped");
+  await web.getByRole("button", { name: "Start container" }).click();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Start container" })
+    .click();
+  await expect(web).toContainText("Running");
+
+  await page.getByRole("button", { name: "Remove stopped containers" }).click();
+  const cleanup = page.getByRole("dialog");
+  await expect(cleanup).toContainText("The preview includes 1");
+  await expect(cleanup).toContainText("2.0 KiB");
+  await expect(cleanup.getByRole("button", { name: "Cancel" })).toBeFocused();
+  await cleanup.getByRole("button", { name: "Cancel" }).click();
+  await expect(old).toBeVisible();
+  await page.getByRole("button", { name: "Remove stopped containers" }).click();
+  await cleanup
+    .getByRole("button", { name: "Remove stopped containers" })
+    .click();
+  await expect(old).toHaveCount(0);
+  await expect(page.getByText(/Docker reclaimed/)).toContainText("2.0 KiB");
+  await expect(web).toContainText("Running");
+});
+
+test("Docker tab stays hidden when the local engine is unavailable", async ({
+  page,
+}) => {
+  await page.goto("/?noDocker");
+  await expect
+    .poll(() =>
+      page.evaluate(() =>
+        (window as any).__testCalls.some(
+          (call: any) => call.command === "docker_available",
+        ),
+      ),
+    )
+    .toBe(true);
+  await expect(
+    page.getByRole("button", { name: "Docker", exact: true }),
+  ).toHaveCount(0);
+  await page.keyboard.press("Control+4");
+  await expect(
+    page.getByRole("heading", { name: "Docker", exact: true }),
+  ).toHaveCount(0);
 });
 
 test("parent termination verifies exit, clears stale details and refreshes", async ({

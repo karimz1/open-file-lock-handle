@@ -701,8 +701,8 @@ main {
 .selection-toolbar strong {
   color: var(--accent);
 }
-.selection-toolbar > span {
-  margin-right: auto;
+.selection-toolbar > button:first-of-type {
+  margin-inline-start: auto;
 }
 .selection-toolbar button {
   min-height: 25px;

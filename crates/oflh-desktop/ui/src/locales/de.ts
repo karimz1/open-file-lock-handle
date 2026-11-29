@@ -297,6 +297,33 @@ const de: TranslationSchema<typeof en> = {
     k_write: "Schreiben",
     k_your_files: "deine Dateien verwendet.",
   },
+  docker: {
+    k_open_port: "Veröffentlichten Port per HTTP öffnen",
+    k_inventory:
+      "{{running}} laufen · {{total}} insgesamt · {{size}} in beschreibbaren Schichten",
+    k_container: "Container",
+    k_state: "Status",
+    k_writable: "Beschreibbare Schicht",
+    k_action: "Aktion",
+    k_start: "Container starten",
+    k_confirm_start: "{{name}} starten?",
+    k_start_impact:
+      "Beim Start kann der Container seine veröffentlichten Host-Ports belegen.",
+    k_prune: "Gestoppte Container entfernen",
+    k_prune_impact:
+      "Die Vorschau umfasst {{count}} Container mit {{size}} in beschreibbaren Schichten. Docker entfernt alle gestoppten Container mitsamt diesen Schichten.",
+    k_reclaimed: "Docker hat {{size}} freigegeben.",
+    k_loading: "Container werden geladen …",
+    k_empty: "Auf dieser Docker Engine gibt es keine Container.",
+    k_running: "Läuft",
+    k_stopped: "Gestoppt",
+    k_created: "Erstellt",
+    k_sample: "CPU und RAM messen",
+    k_cpu: "CPU-Kapazität",
+    k_totals: "Laufende Container zusammen · CPU {{cpu}} · RAM {{memory}}",
+    k_partial_stats:
+      "Für einige Container konnten keine Messwerte erfasst werden.",
+  },
   common: {
     k_any: "Beliebig",
     k_cancel: "Abbrechen",
@@ -379,7 +406,7 @@ const de: TranslationSchema<typeof en> = {
     k_no_matching_recent_targets: "Keine passenden zuletzt verwendeten Ziele",
     k_no_recent_targets: "Keine zuletzt verwendeten Ziele",
     k_processes_file_usages_ports_recent_targets:
-      "Prozesse / Dateinutzungen / Ports / Zuletzt verwendete Ziele",
+      "Prozesse / Dateinutzungen / Ports / Docker / Zuletzt verwendete Ziele",
     k_recent_targets: "Zuletzt verwendete Ziele",
     k_reinspect_targets_saved_on_this_device_b58bafd9:
       "Untersuche auf diesem Gerät gespeicherte Ziele erneut, auch nach einem Neustart von OFLH.",

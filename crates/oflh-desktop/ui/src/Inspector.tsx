@@ -123,6 +123,50 @@ export function Inspector({
   });
   const ancestor = nodes.find((item) => item.key === ancestorKey);
   const currentSelected = ancestorKey === details.process.process_key;
+  const selectedPort = row?.port;
+  const dockerPort = !!selectedPort?.docker?.length;
+  const portDetails = selectedPort && (
+    <section>
+      <h4>{t("inspector.k_selected_port")}</h4>
+      <p className="mono detail-path">{selectedPort.endpoint}</p>
+      <p>
+        {selectedPort.protocol}
+        {selectedPort.state && ` · ${tValue(selectedPort.state)}`}
+      </p>
+      {selectedPort.docker?.map(({ name, container_port }) => (
+        <p className="mono detail-path" key={`${name}:${container_port}`}>
+          Docker · {name} · {selectedPort.number} → {container_port}/
+          {selectedPort.protocol}
+        </p>
+      ))}
+      {selectedPort.can_stop_docker && (
+        <button
+          disabled={!current || !rowCurrent || dockerStopDisabled}
+          onClick={() => onDockerStop(selectedPort.reference)}
+        >
+          {t("termination.k_review_docker_stop")}
+        </button>
+      )}
+      {selectedPort.docker?.length && !selectedPort.can_stop_docker ? (
+        <p>{t("termination.k_stop_docker_in_manager")}</p>
+      ) : null}
+      {!selectedPort.docker_only && (
+        <button
+          disabled={!current || !rowCurrent || waitDisabled}
+          onClick={() =>
+            onWait({
+              revision,
+              target: { kind: "port", reference: selectedPort.reference },
+              display: `Port ${selectedPort.number}`,
+            })
+          }
+        >
+          <Hourglass size={13} />
+          {t("wait.k_port_action")}
+        </button>
+      )}
+    </section>
+  );
   const waitForFile = (value: PathValue) =>
     onWait({
       revision,
@@ -250,6 +294,7 @@ export function Inspector({
             {t("inspection.k_captured_observation")}
           </p>
         )}
+        {dockerPort && portDetails}
         {row?.matching_files && (
           <MatchingFiles
             row={row}
@@ -334,7 +379,7 @@ export function Inspector({
               {t("inspector.k_no_parent_information_available")}
             </p>
           )}
-          {ancestor && (
+          {ancestor && !dockerPort && (
             <div className="ancestor-actions">
               <p className="hint">
                 {t("selection.k_selected_9a976fc2")}:{" "}
@@ -420,75 +465,31 @@ export function Inspector({
             </button>
           </div>
         </section>
-        {row &&
-          (row.port ? (
+        {!dockerPort && portDetails}
+        {row && !row.port && !row.matching_files && (
+          <>
+            {path(
+              "inspector.k_selected_file_full_path",
+              {
+                display: row.path,
+                reference: row.path_ref,
+              },
+              current && rowCurrent,
+              true,
+            )}
             <section>
-              <h4>{t("inspector.k_selected_port")}</h4>
-              <p className="mono detail-path">{row.port.endpoint}</p>
+              <h4>{t("inspector.k_file_observation")}</h4>
               <p>
-                {row.port.protocol}
-                {row.port.state && ` · ${tValue(row.port.state)}`}
+                {tValue(row.relation)} · {tValue(row.access)}
               </p>
-              {row.port.docker?.map(({ name, container_port }) => (
-                <p
-                  className="mono detail-path"
-                  key={`${name}:${container_port}`}
-                >
-                  Docker · {name} · {row.port!.number} → {container_port}/
-                  {row.port!.protocol}
-                </p>
-              ))}
-              {row.port.can_stop_docker && (
-                <button
-                  disabled={!current || !rowCurrent || dockerStopDisabled}
-                  onClick={() => onDockerStop(row.port!.reference)}
-                >
-                  {t("termination.k_review_docker_stop")}
-                </button>
-              )}
-              {row.port.docker?.length && !row.port.can_stop_docker ? (
-                <p>{t("termination.k_stop_docker_in_manager")}</p>
-              ) : null}
-              {!row.port.docker_only && (
-                <button
-                  disabled={!current || !rowCurrent || waitDisabled}
-                  onClick={() =>
-                    onWait({
-                      revision,
-                      target: { kind: "port", reference: row.port!.reference },
-                      display: `Port ${row.port!.number}`,
-                    })
-                  }
-                >
-                  <Hourglass size={13} />
-                  {t("wait.k_port_action")}
-                </button>
+              {row.evidence_label && <p>{tValue(row.evidence_label)}</p>}
+              {row.evidence && <p className="detail-path">{row.evidence}</p>}
+              {row.deleted && (
+                <p className="danger-text">{t("table.k_file_was_deleted")}</p>
               )}
             </section>
-          ) : row.matching_files ? null : (
-            <>
-              {path(
-                "inspector.k_selected_file_full_path",
-                {
-                  display: row.path,
-                  reference: row.path_ref,
-                },
-                current && rowCurrent,
-                true,
-              )}
-              <section>
-                <h4>{t("inspector.k_file_observation")}</h4>
-                <p>
-                  {tValue(row.relation)} · {tValue(row.access)}
-                </p>
-                {row.evidence_label && <p>{tValue(row.evidence_label)}</p>}
-                {row.evidence && <p className="detail-path">{row.evidence}</p>}
-                {row.deleted && (
-                  <p className="danger-text">{t("table.k_file_was_deleted")}</p>
-                )}
-              </section>
-            </>
-          ))}
+          </>
+        )}
         {path("inspector.k_executable", details.executable)}
         {path("inspector.k_working_directory", details.cwd)}
         {details.can_inspect_folder && (

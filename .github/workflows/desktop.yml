@@ -245,7 +245,7 @@ jobs:
       - run: rustup show
       - run: npm ci && npm run build
         working-directory: crates/oflh-desktop/ui
-      - name: Install Chromium for About and version browser tests
+      - name: Install Chromium for About and Docker browser tests
         working-directory: crates/oflh-desktop/ui
         run: |
           # Google Chrome is not installable on Linux ARM64; bundled Chromium is.
@@ -254,11 +254,11 @@ jobs:
           else
             npx playwright install chromium
           fi
-      - name: About and version browser tests
+      - name: About and Docker browser tests
         working-directory: crates/oflh-desktop/ui
         env:
           PLAYWRIGHT_CHANNEL: chromium
-        run: npx playwright test -g "gear opens About above updates"
+        run: npx playwright test -g "gear opens About above updates|Ports show the Docker|Docker tab"
       - name: Native desktop lint and regression tests
         run: |
           cargo fmt --all --check
@@ -266,6 +266,7 @@ jobs:
           cargo test -p oflh-desktop --features updater-tests --locked
           cargo test -p oflh-icons --locked
           cargo test -p oflh-platform --test native --locked native_graceful
+          cargo test -p oflh-platform --lib --locked docker::tests
       - name: Set traceable build identity and matching installer version
         run: |
           OFLH_VERSION=$(cargo xtask ci-version --version "$RELEASE_TAG" --commit "$BUILD_COMMIT" --run-id "$GITHUB_RUN_ID" --run-attempt "$GITHUB_RUN_ATTEMPT" --repository "$GITHUB_REPOSITORY" --server-url "$GITHUB_SERVER_URL" --pr-number "$PR_NUMBER" --github-env "$GITHUB_ENV")

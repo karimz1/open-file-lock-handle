@@ -289,6 +289,32 @@ const en = {
     k_write: "write",
     k_your_files: "your files.",
   },
+  docker: {
+    k_open_port: "Open published port via HTTP",
+    k_inventory:
+      "{{running}} running · {{total}} total · {{size}} in writable layers",
+    k_container: "Container",
+    k_state: "State",
+    k_writable: "Writable layer",
+    k_action: "Action",
+    k_start: "Start container",
+    k_confirm_start: "Start {{name}}?",
+    k_start_impact:
+      "Starting this container may bind its published host ports.",
+    k_prune: "Remove stopped containers",
+    k_prune_impact:
+      "The preview includes {{count}} containers with {{size}} in writable layers. This removes all stopped containers and their writable layers.",
+    k_reclaimed: "Docker reclaimed {{size}}.",
+    k_loading: "Loading containers…",
+    k_empty: "No containers on this Docker Engine.",
+    k_running: "Running",
+    k_stopped: "Stopped",
+    k_created: "Created",
+    k_sample: "Measure CPU and RAM",
+    k_cpu: "CPU capacity",
+    k_totals: "Running containers combined · CPU {{cpu}} · RAM {{memory}}",
+    k_partial_stats: "Some containers could not be sampled.",
+  },
   common: {
     k_any: "Any",
     k_cancel: "Cancel",
@@ -369,7 +395,7 @@ const en = {
     k_no_matching_recent_targets: "No matching recent targets",
     k_no_recent_targets: "No recent targets",
     k_processes_file_usages_ports_recent_targets:
-      "Processes / File usages / Ports / Recent targets",
+      "Processes / File usages / Ports / Docker / Recent targets",
     k_recent_targets: "Recent targets",
     k_reinspect_targets_saved_on_this_device_b58bafd9:
       "Reinspect targets saved on this device, even after reopening OFLH.",

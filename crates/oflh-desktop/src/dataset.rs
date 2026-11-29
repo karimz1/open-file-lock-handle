@@ -521,23 +521,10 @@ impl Dataset {
             reference: self.path_ref(process_index, &format!("port-{port_index}")),
             docker: self.docker_ports.get(port).cloned().unwrap_or_default(),
             docker_only,
-            can_stop_docker: self.can_stop_docker(port),
+            can_stop_docker: self.docker_stop_target(port).is_some(),
         });
         row
     }
-    fn can_stop_docker(&self, port: &oflh_core::Port) -> bool {
-        #[cfg(unix)]
-        {
-            self.docker_stop_target(port).is_some()
-        }
-        #[cfg(not(unix))]
-        {
-            let _ = port;
-            false
-        }
-    }
-
-    #[cfg(unix)]
     pub(crate) fn docker_stop_target(
         &self,
         port: &oflh_core::Port,
@@ -1510,7 +1497,6 @@ mod port_tests {
         let publication = DockerPortView {
             name: "imgcompress".into(),
             container_port: 5000,
-            #[cfg(unix)]
             binding: None,
         };
         let dataset = Dataset::with_docker_ports(
