@@ -98,6 +98,9 @@ button.danger {
 .danger-text {
   color: var(--danger);
 }
+button.force-action:not(:disabled) {
+  border-color: var(--danger);
+}
 button:focus-visible,
 input:focus-visible,
 textarea:focus-visible,

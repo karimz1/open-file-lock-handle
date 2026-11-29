@@ -717,7 +717,10 @@ test.beforeEach(async ({ page }) => {
                 }
               : null,
           });
-          if (command === "page" && args.query.ports) {
+          if (
+            (command === "page" || command === "select_all") &&
+            args.query.ports
+          ) {
             const rows = portRows.filter(
               (row) =>
                 (!args.query.text ||
@@ -734,6 +737,8 @@ test.beforeEach(async ({ page }) => {
                   refreshCount >= 2
                 ),
             );
+            if (command === "select_all")
+              return [...new Set(rows.map((row) => row.process_key))];
             return {
               revision: args.revision,
               total: rows.length,
@@ -2661,23 +2666,31 @@ test("Ports show the Docker stop action for a Windows host listener", async ({
 }) => {
   await page.goto("/?dockerBackend");
   await page.getByRole("button", { name: /^Ports/ }).click();
+  const search = page.getByLabel("Search loaded results");
+  await search.fill("3001");
   const grid = page.getByRole("grid", {
     name: "Local TCP listeners and UDP bindings",
   });
-  await grid
-    .getByRole("button", { name: /com\.docker\.backend\.exe.*imgcompress/ })
-    .click();
+  await expect(page.getByText(/^1 results?$/)).toBeVisible();
   const inspector = page.getByRole("complementary", {
     name: "Process details",
   });
+  await grid.getByText("3001", { exact: true }).click();
+  const toolbar = page.locator(".selection-toolbar:not(.selection-hint)");
+  await expect(toolbar.getByText("imgcompress")).toBeVisible();
   await expect(inspector.getByText(/imgcompress.*3001/)).toBeVisible();
   await expect(
     inspector.getByRole("button", { name: "Terminate process…" }),
   ).toHaveCount(0);
   await inspector.getByRole("button", { name: "Stop container…" }).click();
-  await expect(
-    page.getByRole("dialog", { name: "Stop imgcompress?" }),
-  ).toBeVisible();
+  const confirmation = page.getByRole("dialog", { name: "Stop imgcompress?" });
+  await confirmation
+    .getByRole("button", { name: "Stop container", exact: true })
+    .click();
+  await expect(page.getByText("No matching local ports")).toBeVisible();
+  await expect(search).toHaveValue("3001");
+  await expect(toolbar).toHaveCount(0);
+  await expect(inspector).toHaveCount(0);
 });
 
 test("Docker tab opens ports, manages containers, and previews cleanup", async ({

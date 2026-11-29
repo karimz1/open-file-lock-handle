@@ -6,6 +6,8 @@ import {
   Hourglass,
   ChevronRight,
   CornerDownRight,
+  ShieldAlert,
+  Square,
   X,
 } from "lucide-react";
 import {
@@ -141,9 +143,11 @@ export function Inspector({
       ))}
       {selectedPort.can_stop_docker && (
         <button
+          className="danger-text"
           disabled={!current || !rowCurrent || dockerStopDisabled}
           onClick={() => onDockerStop(selectedPort.reference)}
         >
+          <Square size={14} aria-hidden="true" />
           {t("termination.k_review_docker_stop")}
         </button>
       )}
@@ -396,6 +400,7 @@ export function Inspector({
               {ancestor.actionable ? (
                 <div className="inline-actions">
                   <button
+                    className="danger-text"
                     disabled={!current}
                     onClick={() =>
                       currentSelected
@@ -403,12 +408,13 @@ export function Inspector({
                         : terminateAncestor(ancestor.key, false)
                     }
                   >
+                    <Square size={14} aria-hidden="true" />
                     {currentSelected
                       ? t("termination.k_terminate_process")
                       : t("termination.k_terminate_parent")}
                   </button>
                   <button
-                    className="danger-text"
+                    className="danger-text force-action"
                     disabled={!current}
                     onClick={() =>
                       currentSelected
@@ -416,6 +422,7 @@ export function Inspector({
                         : terminateAncestor(ancestor.key, true)
                     }
                   >
+                    <ShieldAlert size={14} aria-hidden="true" />
                     {currentSelected
                       ? t("termination.k_force_terminate_process")
                       : t("termination.k_force_terminate_parent")}

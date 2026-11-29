@@ -46,6 +46,7 @@ import {
   RefreshCw,
   Search,
   ShieldAlert,
+  Square,
   Info,
   Trash2,
   X,
@@ -413,8 +414,9 @@ export function App() {
     null,
   );
   const [confirmation, setConfirmation] = useState<Confirmation | null>(null);
-  const [dockerConfirmation, setDockerConfirmation] =
-    useState<DockerStopConfirmation | null>(null);
+  const [dockerConfirmation, setDockerConfirmation] = useState<
+    (DockerStopConfirmation & { processKey: string }) | null
+  >(null);
   const [ancestorOwner, setAncestorOwner] = useState<string | null>(null);
   const [resultContext, setResultContext] = useState<{
     confirmation: Confirmation;
@@ -1031,14 +1033,14 @@ export function App() {
       ? activeRow.row.port
       : null;
 
-  const prepareDockerStop = (reference: string) => {
+  const prepareDockerStop = (reference: string, processKey: string) => {
     setContext(null);
     setActing(true);
     void api
       .prepareDockerStop(status.revision, reference)
       .then((value) => {
         setActing(false);
-        setDockerConfirmation(value);
+        setDockerConfirmation({ ...value, processKey });
       })
       .catch((failure) => {
         setActing(false);
@@ -1052,10 +1054,26 @@ export function App() {
   };
   const stopDocker = () => {
     if (!dockerConfirmation || acting) return;
+    const { ticket, processKey } = dockerConfirmation;
     setActing(true);
     void api
-      .stopDocker(dockerConfirmation.ticket)
+      .stopDocker(ticket)
       .then(() => {
+        // This selection refers to the publication that was stopped. The
+        // process behind it may still be alive and serve other ports.
+        setSelected((current) => {
+          if (!current.has(processKey)) return current;
+          const next = new Set(current);
+          next.delete(processKey);
+          return next;
+        });
+        setFocused((current) => (current === processKey ? null : current));
+        setActiveRow((current) =>
+          current?.row.process_key === processKey ? null : current,
+        );
+        setDetails((current) =>
+          current?.process.process_key === processKey ? null : current,
+        );
         setToast(t("termination.k_docker_stopped"));
         runScan(api.refresh, "ports", false, true);
       })
@@ -1957,27 +1975,35 @@ export function App() {
                       {selectedDockerPort ? (
                         selectedDockerPort.can_stop_docker && (
                           <button
+                            className="danger-text"
                             disabled={acting || inspectionLocked}
                             onClick={() =>
-                              prepareDockerStop(selectedDockerPort.reference)
+                              prepareDockerStop(
+                                selectedDockerPort.reference,
+                                activeRow!.row.process_key,
+                              )
                             }
                           >
+                            <Square size={13} aria-hidden="true" />
                             {t("termination.k_review_docker_stop")}
                           </button>
                         )
                       ) : (
                         <>
                           <button
+                            className="danger-text"
                             disabled={acting || inspectionLocked}
                             onClick={() => prepare(false)}
                           >
+                            <Square size={13} aria-hidden="true" />
                             {t("termination.k_terminate")}
                           </button>
                           <button
-                            className="danger-text"
+                            className="danger-text force-action"
                             disabled={acting || inspectionLocked}
                             onClick={() => prepare(true)}
                           >
+                            <ShieldAlert size={13} aria-hidden="true" />
                             {t("termination.k_force_terminate")}
                           </button>
                         </>
@@ -2027,7 +2053,12 @@ export function App() {
                     {details && (
                       <Inspector
                         onWait={setWaitSelection}
-                        onDockerStop={prepareDockerStop}
+                        onDockerStop={(reference) =>
+                          prepareDockerStop(
+                            reference,
+                            details.process.process_key,
+                          )
+                        }
                         dockerStopDisabled={acting || inspectionLocked}
                         waitDisabled={inspectionLocked || status.wait.waiting}
                         target={status.target}
@@ -2916,9 +2947,16 @@ export function App() {
               <>
                 <hr />
                 <button
+                  className="danger-text"
                   disabled={acting || inspectionLocked}
-                  onClick={() => prepareDockerStop(context.port!.reference)}
+                  onClick={() =>
+                    prepareDockerStop(
+                      context.port!.reference,
+                      context.process_key,
+                    )
+                  }
                 >
+                  <Square size={14} aria-hidden="true" />
                   {t("termination.k_review_docker_stop")}
                 </button>
               </>
@@ -2926,13 +2964,18 @@ export function App() {
             {context.actionable && !context.port?.docker?.length && (
               <>
                 <hr />
-                <button onClick={() => prepare(false, [context.process_key])}>
+                <button
+                  className="danger-text"
+                  onClick={() => prepare(false, [context.process_key])}
+                >
+                  <Square size={14} aria-hidden="true" />
                   {t("termination.k_terminate")}
                 </button>
                 <button
-                  className="danger-text"
+                  className="danger-text force-action"
                   onClick={() => prepare(true, [context.process_key])}
                 >
+                  <ShieldAlert size={14} aria-hidden="true" />
                   {t("termination.k_force_terminate")}
                 </button>
               </>

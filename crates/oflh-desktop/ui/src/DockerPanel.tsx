@@ -1,4 +1,4 @@
-import { ExternalLink, Search, Trash2 } from "lucide-react";
+import { ExternalLink, Search, Square, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, errorMessage, type DockerContainer } from "./api";
 import { t } from "./i18n";
@@ -188,9 +188,15 @@ export function DockerPanel({
                   <td className="docker-row-action">
                     {(canStart(container) || canStop(container)) && (
                       <button
+                        className={
+                          canStop(container) ? "danger-text" : undefined
+                        }
                         disabled={busy}
                         onClick={() => setPending(container)}
                       >
+                        {canStop(container) && (
+                          <Square size={14} aria-hidden="true" />
+                        )}
                         {t(
                           canStart(container)
                             ? "docker.k_start"
