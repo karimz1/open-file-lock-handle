@@ -298,6 +298,7 @@ const de: TranslationSchema<typeof en> = {
     k_your_files: "deine Dateien verwendet.",
   },
   docker: {
+    k_timeout: "Docker hat nicht rechtzeitig geantwortet.",
     k_search: "Container suchen",
     k_container_list: "Containerliste",
     k_no_matches: "Keine passenden Container.",

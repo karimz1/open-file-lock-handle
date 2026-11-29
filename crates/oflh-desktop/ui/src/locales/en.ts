@@ -290,6 +290,7 @@ const en = {
     k_your_files: "your files.",
   },
   docker: {
+    k_timeout: "Docker did not respond in time.",
     k_search: "Search containers",
     k_container_list: "Container list",
     k_no_matches: "No matching containers.",

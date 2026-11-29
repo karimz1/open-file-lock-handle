@@ -13,6 +13,7 @@ use std::time::Duration;
 #[cfg(unix)]
 const ENGINE: &str = "http://localhost";
 const MAX_LIST_BYTES: usize = 8 * 1024 * 1024;
+const DISCOVERY_TIMEOUT: Duration = Duration::from_secs(5);
 
 /// A host binding reported by Docker for a specific container.
 #[derive(Clone, Debug, Eq, PartialEq, Ord, PartialOrd)]
@@ -73,13 +74,30 @@ fn request(
         .request(method, format!("{ENGINE}{path}"))
         .timeout(timeout)
         .send()
-        .map_err(|error| docker_error(path, error))?;
+        .map_err(|error| {
+            if error.is_timeout() {
+                docker_timeout()
+            } else {
+                docker_error(path, error)
+            }
+        })?;
     let status = response.status();
     let mut body = Vec::new();
     response
         .take((MAX_LIST_BYTES + 1) as u64)
         .read_to_end(&mut body)
-        .map_err(|error| io("read Docker response", error))?;
+        .map_err(|error| {
+            if error.kind() == std::io::ErrorKind::TimedOut
+                || error
+                    .get_ref()
+                    .and_then(|source| source.downcast_ref::<reqwest::Error>())
+                    .is_some_and(reqwest::Error::is_timeout)
+            {
+                docker_timeout()
+            } else {
+                io("read Docker response", error)
+            }
+        })?;
     if body.len() > MAX_LIST_BYTES {
         return Err(docker_error(path, "response is too large"));
     }
@@ -142,7 +160,7 @@ fn request(
             Ok(Some((status, body.to_bytes().to_vec())))
         })
         .await
-        .map_err(|error| docker_error(path, error))?
+        .map_err(|_| docker_timeout())?
     })
 }
 
@@ -164,7 +182,7 @@ pub fn available() -> bool {
 
 fn available_at(endpoint: &Path) -> bool {
     matches!(
-        request(endpoint, Method::GET, "/_ping", Duration::from_secs(2)),
+        request(endpoint, Method::GET, "/_ping", DISCOVERY_TIMEOUT),
         Ok(Some((StatusCode::OK, _)))
     )
 }
@@ -186,13 +204,9 @@ fn local_endpoint() -> Result<PathBuf> {
 
 fn list(endpoint: &Path, cancel: &Cancellation) -> Result<Vec<PublishedPort>> {
     cancel.check()?;
-    let Some(value) = json(
-        endpoint,
-        Method::GET,
-        "/containers/json",
-        Duration::from_secs(2),
-    )?
-    else {
+    let response = json(endpoint, Method::GET, "/containers/json", DISCOVERY_TIMEOUT);
+    cancel.check()?;
+    let Some(value) = response? else {
         return Ok(Vec::new());
     };
     decode(container_list(&value)?, cancel)
@@ -468,6 +482,10 @@ fn docker_error(operation: &str, error: impl std::fmt::Display) -> Error {
     Error::Unavailable(format!("Docker {operation}: {error}"))
 }
 
+fn docker_timeout() -> Error {
+    Error::Unavailable("Docker did not respond in time.".into())
+}
+
 fn http_error(operation: &str, status: StatusCode, body: &[u8]) -> Error {
     if let Ok(value) = serde_json::from_slice::<Value>(body)
         && let Some(message) = value["message"].as_str()
@@ -571,10 +589,39 @@ mod tests {
 
     #[cfg(windows)]
     #[test]
-    fn windows_named_pipe_reads_docker_publications() {
+    fn windows_named_pipe_accepts_a_slow_docker_port_list() {
+        let response = json!([{
+            "Id": "a".repeat(64),
+            "Names": ["/example"],
+            "Ports": [{"IP": "0.0.0.0", "PublicPort": 3001, "PrivatePort": 5000, "Type": "tcp"}],
+        }]);
+        let bindings = with_slow_named_pipe("/containers/json", response.to_string(), |pipe| {
+            list(pipe, &Cancellation::default()).unwrap()
+        });
+        assert_eq!(bindings.len(), 1);
+        assert_eq!(bindings[0].name, "example");
+        assert_eq!(bindings[0].host.number, 3001);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn windows_named_pipe_accepts_a_slow_docker_availability_probe() {
+        assert!(with_slow_named_pipe("/_ping", "OK".into(), available_at));
+    }
+
+    #[cfg(windows)]
+    fn with_slow_named_pipe<T>(
+        path: &'static str,
+        body: String,
+        call: impl FnOnce(&Path) -> T,
+    ) -> T {
         use tokio::io::{AsyncBufReadExt, AsyncWriteExt};
         use tokio::net::windows::named_pipe::ServerOptions;
-        let pipe = PathBuf::from(format!(r"\\.\pipe\oflh-docker-test-{}", std::process::id()));
+        let pipe = PathBuf::from(format!(
+            r"\\.\pipe\oflh-docker-test-{}-{}",
+            std::process::id(),
+            path.replace('/', "-")
+        ));
         let server_pipe = pipe.clone();
         let (ready, start) = std::sync::mpsc::sync_channel(0);
         let (done, hold) = std::sync::mpsc::sync_channel(0);
@@ -584,15 +631,17 @@ mod tests {
                 .build()
                 .unwrap();
             runtime.block_on(async {
-                let mut server = ServerOptions::new().first_pipe_instance(true)
-                    .create(server_pipe).unwrap();
+                let mut server = ServerOptions::new()
+                    .first_pipe_instance(true)
+                    .create(server_pipe)
+                    .unwrap();
                 ready.send(()).unwrap();
-                tokio::time::timeout(Duration::from_secs(5), async {
+                tokio::time::timeout(Duration::from_secs(8), async {
                     server.connect().await.unwrap();
                     let mut reader = tokio::io::BufReader::new(&mut server);
                     let mut line = String::new();
                     reader.read_line(&mut line).await.unwrap();
-                    assert_eq!(line.trim_end(), "GET /containers/json HTTP/1.1");
+                    assert_eq!(line.trim_end(), format!("GET {path} HTTP/1.1"));
                     loop {
                         line.clear();
                         assert_ne!(reader.read_line(&mut line).await.unwrap(), 0);
@@ -600,26 +649,24 @@ mod tests {
                             break;
                         }
                     }
-                    let body = json!([{
-                        "Id": "a".repeat(64),
-                        "Names": ["/example"],
-                        "Ports": [{"IP": "0.0.0.0", "PublicPort": 3001, "PrivatePort": 5000, "Type": "tcp"}],
-                    }]).to_string();
-                    let response = format!("HTTP/1.1 200 OK\r\nContent-Length: {}\r\n\r\n{body}", body.len());
+                    tokio::time::sleep(Duration::from_millis(2_100)).await;
+                    let response = format!(
+                        "HTTP/1.1 200 OK\r\nContent-Length: {}\r\n\r\n{body}",
+                        body.len()
+                    );
                     server.write_all(response.as_bytes()).await.unwrap();
-                }).await.unwrap();
+                })
+                .await
+                .unwrap();
                 // Keep the pipe open until Hyper has read the entire response.
                 hold.recv_timeout(Duration::from_secs(5)).unwrap();
             });
         });
         start.recv_timeout(Duration::from_secs(5)).unwrap();
-        let result = list(&pipe, &Cancellation::default());
+        let result = call(&pipe);
         done.send(()).unwrap();
         server.join().unwrap();
-        let bindings = result.unwrap();
-        assert_eq!(bindings.len(), 1);
-        assert_eq!(bindings[0].name, "example");
-        assert_eq!(bindings[0].host.number, 3001);
+        result
     }
 
     #[test]

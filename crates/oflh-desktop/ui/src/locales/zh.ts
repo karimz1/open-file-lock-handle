@@ -279,6 +279,7 @@ const zh: TranslationSchema<typeof en> = {
     k_your_files: "你的文件。",
   },
   docker: {
+    k_timeout: "Docker 未及时响应。",
     k_search: "搜索容器",
     k_container_list: "容器列表",
     k_no_matches: "没有匹配的容器。",
