@@ -393,7 +393,7 @@ const en = {
     k_no_matching_recent_targets: "No matching recent targets",
     k_no_recent_targets: "No recent targets",
     k_processes_file_usages_ports_recent_targets:
-      "Processes / File usages / Ports / Docker / Recent targets",
+      "Processes / File usages / Ports / Recent targets",
     k_recent_targets: "Recent targets",
     k_reinspect_targets_saved_on_this_device_b58bafd9:
       "Reinspect targets saved on this device, even after reopening OFLH.",

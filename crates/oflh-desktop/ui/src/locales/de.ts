@@ -403,7 +403,7 @@ const de: TranslationSchema<typeof en> = {
     k_no_matching_recent_targets: "Keine passenden zuletzt verwendeten Ziele",
     k_no_recent_targets: "Keine zuletzt verwendeten Ziele",
     k_processes_file_usages_ports_recent_targets:
-      "Prozesse / Dateinutzungen / Ports / Docker / Zuletzt verwendete Ziele",
+      "Prozesse / Dateinutzungen / Ports / Zuletzt verwendete Ziele",
     k_recent_targets: "Zuletzt verwendete Ziele",
     k_reinspect_targets_saved_on_this_device_b58bafd9:
       "Untersuche auf diesem Gerät gespeicherte Ziele erneut, auch nach einem Neustart von OFLH.",

@@ -1213,7 +1213,7 @@ export function App() {
         inspectionLocked &&
         (event.key === "F5" ||
           (command &&
-            (/^[1-5]$/.test(event.key) ||
+            (/^[1-4]$/.test(event.key) ||
               ["r", "o", "n", ",", "tab"].includes(event.key.toLowerCase()) ||
               event.key === "Tab")) ||
           (!backgroundScan &&
@@ -1233,11 +1233,11 @@ export function App() {
         !editing &&
         command &&
         !event.shiftKey &&
-        /^[1-5]$/.test(event.key)
+        /^[1-4]$/.test(event.key)
       ) {
         event.preventDefault();
         changeView(
-          (["processes", "handles", "ports", "docker", "history"] as const)[
+          (["processes", "handles", "ports", "history"] as const)[
             Number(event.key) - 1
           ],
         );
@@ -1469,23 +1469,22 @@ export function App() {
           </button>
           {dockerAvailable && (
             <button
-              title={`Docker (${modifier}+4)`}
+              title="Docker"
               className={view === "docker" ? "active" : ""}
               onClick={() => changeView("docker")}
             >
               <Package size={17} />
               <span className="nav-label">Docker</span>
-              {shortcut("4")}
             </button>
           )}
           <button
-            title={`${t("history.k_recent_targets")} (${modifier}+5)`}
+            title={`${t("history.k_recent_targets")} (${modifier}+4)`}
             className={view === "history" ? "active" : ""}
             onClick={() => changeView("history")}
           >
             <History size={17} />
             <span className="nav-label">{t("history.k_recent_targets")}</span>
-            {shortcut("5")}
+            {shortcut("4")}
           </button>
           {view !== "ports" && (
             <>
@@ -2470,7 +2469,7 @@ export function App() {
                   <dt>
                     {t("history.k_processes_file_usages_ports_recent_targets")}
                   </dt>
-                  <dd>{modifier}+1 / 2 / 3 / 4 / 5</dd>
+                  <dd>{modifier}+1 / 2 / 3 / 4</dd>
                   <dt>{t("navigation.k_next_previous_workspace")}</dt>
                   <dd>Ctrl+Tab / Ctrl+Shift+Tab</dd>
                   <dt>{t("inspector.k_toggle_selected_process_details")}</dt>

@@ -2697,18 +2697,15 @@ test("Docker tab opens ports, manages containers, and previews cleanup", async (
   page,
 }) => {
   await page.goto("/");
-  await expect(
-    page.getByRole("button", { name: "Docker", exact: true }),
-  ).toBeVisible();
-  await page.keyboard.press("Control+4");
+  await page.getByRole("button", { name: "Docker", exact: true }).click();
   await expect(
     page.getByRole("heading", { name: "Docker", exact: true }),
   ).toBeVisible();
-  await page.keyboard.press("Control+5");
+  await page.keyboard.press("Control+4");
   await expect(
     page.getByRole("heading", { name: "Recent targets", exact: true }),
   ).toBeVisible();
-  await page.keyboard.press("Control+4");
+  await page.keyboard.press("Control+Shift+Tab");
   const web = page.getByRole("row").filter({ hasText: "web-fixture" });
   const old = page.getByRole("row").filter({ hasText: "old-fixture" });
   await web.locator("summary").click();
@@ -2818,6 +2815,9 @@ test("Docker tab stays hidden when the local engine is unavailable", async ({
     page.getByRole("button", { name: "Docker", exact: true }),
   ).toHaveCount(0);
   await page.keyboard.press("Control+4");
+  await expect(
+    page.getByRole("heading", { name: "Recent targets", exact: true }),
+  ).toBeVisible();
   await expect(
     page.getByRole("heading", { name: "Docker", exact: true }),
   ).toHaveCount(0);

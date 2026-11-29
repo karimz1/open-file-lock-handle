@@ -37,7 +37,7 @@ Open a target in any of these ways:
 - Type or paste a path into the target box and press `Enter` or choose
   **Inspect**. Surrounding quotes, such as those added by Windows
   **Copy as path**, are removed.
-- Pick one of your last twelve targets under **Recent targets** (`Ctrl+5`).
+- Pick one of your last twelve targets under **Recent targets** (`Ctrl+4`).
 - On Windows, right-click a file and choose **Inspect file**, or right-click a
   folder, a drive, or the empty area of a folder window and choose
   **Inspect folder**. See [Explorer context menu](#explorer-context-menu).
@@ -180,7 +180,7 @@ the process's ports are gone. Clear the scope to see everything again.
 
 ## Docker
 
-Open **Docker** in the sidebar or press `Ctrl+4` to list running and stopped containers on the
+Open **Docker** in the sidebar to list running and stopped containers on the
 local Engine. Search the list by name, image, ID, status, or host port.
 Expand a container to see its image, ID, published ports, and writable layer size.
 
@@ -341,7 +341,7 @@ error.
 | --- | --- |
 | `Ctrl+O` / `Ctrl+Shift+O` | Open file / open folder |
 | `Ctrl+Shift+N` | Open a new OFLH window |
-| `Ctrl+1` … `Ctrl+5` | Processes / File usages / Ports / Docker / Recent targets |
+| `Ctrl+1` … `Ctrl+4` | Processes / File usages / Ports / Recent targets |
 | `Ctrl+Tab` / `Ctrl+Shift+Tab` | Next / previous view |
 | `Ctrl+F` or `/` | Focus search |
 | `F5` or `Ctrl+R` | Refresh |

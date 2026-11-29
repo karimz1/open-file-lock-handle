@@ -104,6 +104,7 @@ describe("Inspecting a folder and switching views", () => {
   });
 
   it("Refresh picks up a process that started using the folder after the scan", async () => {
+    await switchView("Processes");
     const lateHolder = await startHolder([tree.file("alpha.txt")]);
     await click(xpath.titled("Refresh ("));
     await waitForInspectionComplete();

@@ -378,7 +378,7 @@ const zh: TranslationSchema<typeof en> = {
     k_no_matching_recent_targets: "没有匹配的最近目标",
     k_no_recent_targets: "没有最近目标",
     k_processes_file_usages_ports_recent_targets:
-      "进程 / 文件使用情况 / 端口 / Docker / 最近目标",
+      "进程 / 文件使用情况 / 端口 / 最近目标",
     k_recent_targets: "最近目标",
     k_reinspect_targets_saved_on_this_device_b58bafd9:
       "重新检查此设备上保存的目标，重启 OFLH 后也可使用。",
