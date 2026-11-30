@@ -98,6 +98,9 @@ button.danger {
 .danger-text {
   color: var(--danger);
 }
+button.force-action:not(:disabled) {
+  border-color: var(--danger);
+}
 button:focus-visible,
 input:focus-visible,
 textarea:focus-visible,
@@ -701,8 +704,8 @@ main {
 .selection-toolbar strong {
   color: var(--accent);
 }
-.selection-toolbar > span {
-  margin-right: auto;
+.selection-toolbar > button:first-of-type {
+  margin-inline-start: auto;
 }
 .selection-toolbar button {
   min-height: 25px;

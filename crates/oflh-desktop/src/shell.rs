@@ -390,6 +390,52 @@ fn dismiss(service: Desktop<'_>) {
     service.dismiss();
 }
 #[tauri::command]
+fn prepare_docker_stop(
+    service: Desktop<'_>,
+    revision: u32,
+    reference: String,
+) -> Result<DockerStopConfirmation, Failure> {
+    service.prepare_docker_stop(revision, &reference)
+}
+#[tauri::command]
+async fn stop_docker(service: Desktop<'_>, ticket: String) -> Result<(), Failure> {
+    let service = service.inner().clone();
+    blocking(move || service.stop_docker(&ticket)).await
+}
+#[tauri::command]
+async fn docker_available() -> Result<bool, Failure> {
+    blocking(|| Ok(oflh_platform::docker::available())).await
+}
+#[tauri::command]
+async fn docker_containers() -> Result<Vec<oflh_platform::docker::Container>, Failure> {
+    blocking(|| oflh_platform::docker::containers().map_err(Failure::from)).await
+}
+#[tauri::command]
+fn open_docker_port(
+    app: tauri::AppHandle,
+    address: std::net::IpAddr,
+    port: std::num::NonZeroU16,
+) -> Result<(), Failure> {
+    app.opener()
+        .open_url(
+            oflh_platform::docker::port_http_url(address, port),
+            None::<&str>,
+        )
+        .map_err(integration)
+}
+#[tauri::command]
+async fn docker_set_running(id: String, running: bool) -> Result<(), Failure> {
+    blocking(move || oflh_platform::docker::set_running(&id, running).map_err(Failure::from)).await
+}
+#[tauri::command]
+async fn docker_stats(id: String) -> Result<oflh_platform::docker::ContainerStats, Failure> {
+    blocking(move || oflh_platform::docker::stats(&id).map_err(Failure::from)).await
+}
+#[tauri::command]
+async fn docker_prune_stopped() -> Result<u64, Failure> {
+    blocking(|| oflh_platform::docker::prune_stopped().map_err(Failure::from)).await
+}
+#[tauri::command]
 async fn terminate(service: Desktop<'_>, ticket: String) -> Result<Vec<ActionResult>, Failure> {
     let service = service.inner().clone();
     blocking(move || {
@@ -782,6 +828,14 @@ pub fn run(initial_target: Option<PathBuf>) -> Result<(), Box<dyn std::error::Er
             prepare_elevated,
             dismiss,
             terminate,
+            prepare_docker_stop,
+            stop_docker,
+            docker_containers,
+            docker_available,
+            open_docker_port,
+            docker_set_running,
+            docker_stats,
+            docker_prune_stopped,
             recent,
             remove_recent,
             open_paypal,

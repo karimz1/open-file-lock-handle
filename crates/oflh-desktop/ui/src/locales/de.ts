@@ -237,7 +237,7 @@ const de: TranslationSchema<typeof en> = {
       "Unter Windows sind Ressourcennutzer nicht als Sperrbesitzer bestätigt.",
     k_for: "für",
     k_full_path: "Vollständiger Pfad",
-    k_github_profile: "GitHub-Profil",
+    k_open_karim_zouine_website: "Website von Karim Zouine öffnen",
     k_independent_project_by: "Unabhängiges Projekt von",
     k_kernel_lock: "Kernel-Sperre",
     k_know_what_s_using: "Finde heraus, was",
@@ -296,6 +296,30 @@ const de: TranslationSchema<typeof en> = {
     k_what_happened: "## Was ist passiert?",
     k_write: "Schreiben",
     k_your_files: "deine Dateien verwendet.",
+  },
+  docker: {
+    k_timeout: "Docker hat nicht rechtzeitig geantwortet.",
+    k_search: "Container suchen",
+    k_container_list: "Containerliste",
+    k_no_matches: "Keine passenden Container.",
+    k_open_port: "Veröffentlichten Port per HTTP öffnen",
+    k_container: "Container",
+    k_state: "Status",
+    k_writable: "Beschreibbare Schicht",
+    k_action: "Aktion",
+    k_start: "Container starten",
+    k_confirm_start: "{{name}} starten?",
+    k_start_impact:
+      "Beim Start kann der Container seine veröffentlichten Host-Ports belegen.",
+    k_prune: "Gestoppte Container entfernen",
+    k_prune_impact:
+      "Die Vorschau umfasst {{count}} Container mit {{size}} in beschreibbaren Schichten. Docker entfernt alle gestoppten Container mitsamt diesen Schichten.",
+    k_reclaimed: "Docker hat {{size}} freigegeben.",
+    k_loading: "Container werden geladen …",
+    k_empty: "Auf dieser Docker Engine gibt es keine Container.",
+    k_running: "Läuft",
+    k_stopped: "Gestoppt",
+    k_created: "Erstellt",
   },
   common: {
     k_any: "Beliebig",
@@ -513,7 +537,7 @@ const de: TranslationSchema<typeof en> = {
     k_oldest_captured_parent_current_process_79d8937a:
       "Vom ältesten erfassten Elternprozess bis zum aktuellen Prozess. Wähle eine Zeile aus, um Aktionen anzuzeigen.",
     k_ports_are_local_tcp_listeners_and_bound_2b2ed776:
-      "Ports zeigen lokale TCP-Listener und gebundene UDP-Sockets, belegen aber keine Erreichbarkeit von außen. Berechtigungen und Netzwerk-Namespaces schränken die Sichtbarkeit ein; Portweiterleitungen von Containern werden nicht erfasst.",
+      "Ports zeigen lokale TCP-Listener und gebundene UDP-Sockets, belegen aber keine Erreichbarkeit von außen. Berechtigungen und Netzwerk-Namespaces schränken die Sichtbarkeit ein; die native Socket-Suche erfasst keine Portweiterleitungen von Containern.",
     k_process_ancestry: "Prozesshierarchie",
     k_process_details: "Prozessdetails",
     k_process_details_2d6f7b50: "PROZESSDETAILS",
@@ -779,6 +803,14 @@ const de: TranslationSchema<typeof en> = {
       "Anfrage gesendet · nach 1,5 Sekunden noch aktiv",
     k_stopping_a_parent_may_close_its_childre_04c26acd:
       "Das Beenden eines Elternprozesses kann dessen untergeordnete Prozesse oder deine Sitzung schließen.",
+    k_review_docker_stop: "Container stoppen …",
+    k_confirm_docker_stop: "{{name}} stoppen?",
+    k_docker_stop_impact:
+      "Dadurch wird der ganze Container gestoppt, einschließlich seiner Dienste auf allen veröffentlichten Ports.",
+    k_stop_docker: "Container stoppen",
+    k_stop_docker_in_manager:
+      "Stoppe den Container in deiner Containerverwaltung.",
+    k_docker_stopped: "Docker-Container gestoppt",
     k_terminate: "Beenden …",
     k_terminate_parent: "Elternprozess beenden …",
     k_terminate_process: "Prozess beenden …",

@@ -78,7 +78,14 @@ export interface Row {
     number: number;
     endpoint: string;
     reference: string;
+    docker?: { name: string; container_port: number }[];
+    docker_only?: boolean;
+    can_stop_docker?: boolean;
   } | null;
+}
+export interface DockerStopConfirmation {
+  ticket: string;
+  name: string;
 }
 export type SelectionWaitTarget =
   | { kind: "file"; reference: string }
@@ -251,7 +258,28 @@ export interface ActionResult {
   admin_recovery?: boolean;
   error: Failure | null;
 }
+export interface DockerContainer {
+  id: string;
+  name: string;
+  image: string;
+  state: string;
+  writable_bytes: number | null;
+  ports: {
+    address: string;
+    number: number;
+    protocol: string;
+    destination: number;
+  }[];
+}
+
 export const api = {
+  dockerContainers: () => invoke<DockerContainer[]>("docker_containers"),
+  dockerAvailable: () => invoke<boolean>("docker_available"),
+  openDockerPort: (address: string, port: number) =>
+    invoke<void>("open_docker_port", { address, port }),
+  dockerSetRunning: (id: string, running: boolean) =>
+    invoke<void>("docker_set_running", { id, running }),
+  dockerPruneStopped: () => invoke<number>("docker_prune_stopped"),
   systemInfo: () => invoke<{ os: string; arch: string }>("system_info"),
   updateMode: () => invoke<"download" | "install">("update_mode"),
   openDownload: () => invoke<void>("open_download"),
@@ -307,6 +335,12 @@ export const api = {
   prepareAncestor: (owner: string, key: string, force: boolean) =>
     invoke<Confirmation>("prepare_ancestor", { owner, key, force }),
   dismiss: () => invoke<void>("dismiss"),
+  prepareDockerStop: (revision: number, reference: string) =>
+    invoke<DockerStopConfirmation>("prepare_docker_stop", {
+      revision,
+      reference,
+    }),
+  stopDocker: (ticket: string) => invoke<void>("stop_docker", { ticket }),
   prepareElevated: (ticket: string) =>
     invoke<Confirmation>("prepare_elevated", { ticket }),
   terminate: (ticket: string) =>

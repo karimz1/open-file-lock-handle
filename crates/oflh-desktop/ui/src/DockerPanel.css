@@ -1,0 +1,107 @@
+.docker-page {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.docker-page > :not(.docker-table) {
+  flex-shrink: 0;
+}
+
+.docker-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-bottom: 1rem;
+}
+
+.docker-heading h1 {
+  margin: 0;
+}
+
+.docker-table {
+  min-height: 0;
+  background: var(--panel);
+}
+
+.docker-table table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+}
+
+.docker-table th,
+.docker-table td {
+  padding: 0.65rem;
+  border-bottom: 1px solid var(--border);
+  overflow-wrap: anywhere;
+}
+
+.docker-table th small {
+  display: block;
+  font-weight: normal;
+}
+
+.docker-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--sidebar);
+}
+
+.docker-container-details summary {
+  cursor: pointer;
+}
+
+.docker-container-meta {
+  display: grid;
+  gap: 0.25rem;
+  padding: 0.55rem 0 0.25rem 1rem;
+}
+
+.docker-table tbody tr:last-child > * {
+  border-bottom: 0;
+}
+
+.docker-table .docker-row-action {
+  text-align: end;
+}
+.docker-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45em;
+}
+
+.docker-state::before {
+  content: "";
+  width: 0.65em;
+  height: 0.65em;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.docker-state[data-state="running"]::before {
+  background: #2e9b50;
+}
+
+.docker-state:is(
+    [data-state="exited"],
+    [data-state="created"],
+    [data-state="dead"]
+  )::before {
+  background: #d84b50;
+}
+
+.docker-ports {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.docker-port {
+  text-align: left;
+  color: var(--accent);
+}

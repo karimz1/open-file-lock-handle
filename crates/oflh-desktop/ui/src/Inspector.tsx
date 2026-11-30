@@ -6,6 +6,8 @@ import {
   Hourglass,
   ChevronRight,
   CornerDownRight,
+  ShieldAlert,
+  Square,
   X,
 } from "lucide-react";
 import {
@@ -39,11 +41,15 @@ export function Inspector({
   report,
   target,
   onWait,
+  onDockerStop,
+  dockerStopDisabled,
   waitDisabled,
   revealMatches = null,
   onRevealed,
 }: {
   onWait: (selection: WaitSelection) => void;
+  onDockerStop: (reference: string) => void;
+  dockerStopDisabled: boolean;
   waitDisabled: boolean;
   revealMatches?: object | null;
   onRevealed?: () => void;
@@ -119,6 +125,52 @@ export function Inspector({
   });
   const ancestor = nodes.find((item) => item.key === ancestorKey);
   const currentSelected = ancestorKey === details.process.process_key;
+  const selectedPort = row?.port;
+  const dockerPort = !!selectedPort?.docker?.length;
+  const portDetails = selectedPort && (
+    <section>
+      <h4>{t("inspector.k_selected_port")}</h4>
+      <p className="mono detail-path">{selectedPort.endpoint}</p>
+      <p>
+        {selectedPort.protocol}
+        {selectedPort.state && ` · ${tValue(selectedPort.state)}`}
+      </p>
+      {selectedPort.docker?.map(({ name, container_port }) => (
+        <p className="mono detail-path" key={`${name}:${container_port}`}>
+          Docker · {name} · {selectedPort.number} → {container_port}/
+          {selectedPort.protocol}
+        </p>
+      ))}
+      {selectedPort.can_stop_docker && (
+        <button
+          className="danger-text"
+          disabled={!current || !rowCurrent || dockerStopDisabled}
+          onClick={() => onDockerStop(selectedPort.reference)}
+        >
+          <Square size={14} aria-hidden="true" />
+          {t("termination.k_review_docker_stop")}
+        </button>
+      )}
+      {selectedPort.docker?.length && !selectedPort.can_stop_docker ? (
+        <p>{t("termination.k_stop_docker_in_manager")}</p>
+      ) : null}
+      {!selectedPort.docker_only && (
+        <button
+          disabled={!current || !rowCurrent || waitDisabled}
+          onClick={() =>
+            onWait({
+              revision,
+              target: { kind: "port", reference: selectedPort.reference },
+              display: `Port ${selectedPort.number}`,
+            })
+          }
+        >
+          <Hourglass size={13} />
+          {t("wait.k_port_action")}
+        </button>
+      )}
+    </section>
+  );
   const waitForFile = (value: PathValue) =>
     onWait({
       revision,
@@ -246,6 +298,7 @@ export function Inspector({
             {t("inspection.k_captured_observation")}
           </p>
         )}
+        {dockerPort && portDetails}
         {row?.matching_files && (
           <MatchingFiles
             row={row}
@@ -330,7 +383,7 @@ export function Inspector({
               {t("inspector.k_no_parent_information_available")}
             </p>
           )}
-          {ancestor && (
+          {ancestor && !dockerPort && (
             <div className="ancestor-actions">
               <p className="hint">
                 {t("selection.k_selected_9a976fc2")}:{" "}
@@ -347,6 +400,7 @@ export function Inspector({
               {ancestor.actionable ? (
                 <div className="inline-actions">
                   <button
+                    className="danger-text"
                     disabled={!current}
                     onClick={() =>
                       currentSelected
@@ -354,12 +408,13 @@ export function Inspector({
                         : terminateAncestor(ancestor.key, false)
                     }
                   >
+                    <Square size={14} aria-hidden="true" />
                     {currentSelected
                       ? t("termination.k_terminate_process")
                       : t("termination.k_terminate_parent")}
                   </button>
                   <button
-                    className="danger-text"
+                    className="danger-text force-action"
                     disabled={!current}
                     onClick={() =>
                       currentSelected
@@ -367,6 +422,7 @@ export function Inspector({
                         : terminateAncestor(ancestor.key, true)
                     }
                   >
+                    <ShieldAlert size={14} aria-hidden="true" />
                     {currentSelected
                       ? t("termination.k_force_terminate_process")
                       : t("termination.k_force_terminate_parent")}
@@ -416,52 +472,31 @@ export function Inspector({
             </button>
           </div>
         </section>
-        {row &&
-          (row.port ? (
+        {!dockerPort && portDetails}
+        {row && !row.port && !row.matching_files && (
+          <>
+            {path(
+              "inspector.k_selected_file_full_path",
+              {
+                display: row.path,
+                reference: row.path_ref,
+              },
+              current && rowCurrent,
+              true,
+            )}
             <section>
-              <h4>{t("inspector.k_selected_port")}</h4>
-              <p className="mono detail-path">{row.port.endpoint}</p>
+              <h4>{t("inspector.k_file_observation")}</h4>
               <p>
-                {row.port.protocol} · {tValue(row.port.state)}
+                {tValue(row.relation)} · {tValue(row.access)}
               </p>
-              <button
-                disabled={!current || !rowCurrent || waitDisabled}
-                onClick={() =>
-                  onWait({
-                    revision,
-                    target: { kind: "port", reference: row.port!.reference },
-                    display: `Port ${row.port!.number}`,
-                  })
-                }
-              >
-                <Hourglass size={13} />
-                {t("wait.k_port_action")}
-              </button>
-            </section>
-          ) : row.matching_files ? null : (
-            <>
-              {path(
-                "inspector.k_selected_file_full_path",
-                {
-                  display: row.path,
-                  reference: row.path_ref,
-                },
-                current && rowCurrent,
-                true,
+              {row.evidence_label && <p>{tValue(row.evidence_label)}</p>}
+              {row.evidence && <p className="detail-path">{row.evidence}</p>}
+              {row.deleted && (
+                <p className="danger-text">{t("table.k_file_was_deleted")}</p>
               )}
-              <section>
-                <h4>{t("inspector.k_file_observation")}</h4>
-                <p>
-                  {tValue(row.relation)} · {tValue(row.access)}
-                </p>
-                {row.evidence_label && <p>{tValue(row.evidence_label)}</p>}
-                {row.evidence && <p className="detail-path">{row.evidence}</p>}
-                {row.deleted && (
-                  <p className="danger-text">{t("table.k_file_was_deleted")}</p>
-                )}
-              </section>
-            </>
-          ))}
+            </section>
+          </>
+        )}
         {path("inspector.k_executable", details.executable)}
         {path("inspector.k_working_directory", details.cwd)}
         {details.can_inspect_folder && (

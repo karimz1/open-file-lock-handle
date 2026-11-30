@@ -7,7 +7,7 @@ use crate::{
 use oflh_core::{Ancestor, Cancellation, Error, Identity, Process, Snapshot, Target};
 use oflh_platform::Backend;
 use std::{
-    collections::HashSet,
+    collections::{BTreeMap, HashSet},
     path::{Path, PathBuf},
     sync::{Arc, Condvar, Mutex, MutexGuard},
 };
@@ -73,6 +73,12 @@ impl WaitJob {
         oflh_core::check::CheckTarget::select(self.path.is_some(), false, self.port)
     }
 }
+struct PendingDockerStop {
+    ticket: String,
+    revision: u32,
+    binding: oflh_platform::docker::PublishedPort,
+}
+
 struct State {
     generation: u32,
     dataset: Arc<Dataset>,
@@ -87,6 +93,7 @@ struct State {
     recent: Vec<(u32, PathBuf)>,
     error: Option<Failure>,
     action: Option<PendingAction>,
+    docker_stop: Option<PendingDockerStop>,
     admin_recovery: Option<PendingAction>,
     next_ticket: u64,
     ancestry: Option<(String, Vec<Ancestor>)>,
@@ -140,6 +147,9 @@ pub struct Service {
     shared: Arc<Shared>,
     sessions: Arc<crate::sessions::Sessions>,
 }
+type DockerPublications =
+    fn(&Cancellation) -> oflh_core::Result<Vec<oflh_platform::docker::PublishedPort>>;
+
 impl Service {
     /// Start a worker-owned native scanner and a completion callback.
     pub fn new(
@@ -147,7 +157,12 @@ impl Service {
         notify: impl Fn(Status) + Send + 'static,
     ) -> std::io::Result<Self> {
         let recent = RecentTargets::in_memory().map_err(std::io::Error::other)?;
-        Self::start(backend, notify, recent)
+        Self::start(
+            backend,
+            notify,
+            recent,
+            oflh_platform::docker::published_ports,
+        )
     }
 
     /// Start the scanner and restore recent targets from a SQLite database.
@@ -157,13 +172,19 @@ impl Service {
         database: impl AsRef<Path>,
     ) -> std::io::Result<Self> {
         let recent = RecentTargets::open(database).map_err(std::io::Error::other)?;
-        Self::start(backend, notify, recent)
+        Self::start(
+            backend,
+            notify,
+            recent,
+            oflh_platform::docker::published_ports,
+        )
     }
 
     fn start(
         mut backend: Box<dyn Backend>,
         notify: impl Fn(Status) + Send + 'static,
         recent_targets: RecentTargets,
+        published_ports: DockerPublications,
     ) -> std::io::Result<Self> {
         let recent_paths = recent_targets.load().map_err(std::io::Error::other)?;
         let generation = recent_paths.len() as u32;
@@ -189,6 +210,7 @@ impl Service {
                 action: None,
                 admin_recovery: None,
                 next_ticket: 0,
+                docker_stop: None,
                 ancestry: None,
                 wait: None,
                 wait_started: None,
@@ -278,7 +300,7 @@ impl Service {
                     let Some(job) = job else {
                         continue;
                     };
-                    let result = scan(&mut *backend, &job);
+                    let result = scan(&mut *backend, &job, published_ports);
                     let status = {
                         let mut state = worker.lock();
                         if state.generation != job.generation || state.shutdown {
@@ -547,7 +569,7 @@ impl Service {
                 )
             }
             SelectionWaitTarget::Port { reference } => {
-                let port = state.dataset.port(&reference)?.number;
+                let port = state.dataset.wait_port(&reference)?;
                 (
                     None,
                     None,
@@ -761,6 +783,7 @@ impl Service {
         state.target = None;
         state.error = None;
         state.action = None;
+        state.docker_stop = None;
         state.admin_recovery = None;
         state.ancestry = None;
         Ok(status(&state))
@@ -1095,9 +1118,64 @@ impl Service {
             true,
         )
     }
+    /// Capture the unique container reported for this port in the current snapshot.
+    pub fn prepare_docker_stop(
+        &self,
+        revision: u32,
+        reference: &str,
+    ) -> Result<DockerStopConfirmation, Failure> {
+        let mut state = self.shared.lock();
+        if state.scanning || state.dataset.revision != revision {
+            return Err(Failure::from(Error::Changed));
+        }
+        let port = state.dataset.port(reference)?;
+        let binding = state
+            .dataset
+            .docker_stop_target(port)
+            .cloned()
+            .ok_or_else(|| {
+                Failure::invalid("No unique Docker container is available for this port")
+            })?;
+        state.next_ticket = state
+            .next_ticket
+            .checked_add(1)
+            .ok_or_else(|| Failure::invalid("Restart the application to perform another action"))?;
+        let ticket = format!("docker-{}", state.next_ticket);
+        let name = oflh_core::safe(&binding.name);
+        state.docker_stop = Some(PendingDockerStop {
+            ticket: ticket.clone(),
+            revision,
+            binding,
+        });
+        Ok(DockerStopConfirmation { ticket, name })
+    }
+
+    /// Consume the confirmation before requesting a stop from Docker.
+    pub fn stop_docker(&self, ticket: &str) -> Result<(), Failure> {
+        let binding = {
+            let mut state = self.shared.lock();
+            let expired = || Failure::invalid("Confirmation expired; review the selection again");
+            let pending = state
+                .docker_stop
+                .as_ref()
+                .filter(|pending| pending.ticket == ticket)
+                .ok_or_else(expired)?;
+            if state.scanning || state.dataset.revision != pending.revision {
+                return Err(expired());
+            }
+            state.docker_stop.take().ok_or_else(expired)?.binding
+        };
+        oflh_platform::docker::stop_container(&binding, &Cancellation::default())
+            .map_err(Failure::from)
+    }
+
     /// Invalidate an outstanding confirmation without sending any process signal.
     pub fn dismiss(&self) {
-        self.shared.lock().action = None;
+        {
+            let mut state = self.shared.lock();
+            state.action = None;
+            state.docker_stop = None;
+        }
         self.sessions.dismiss();
     }
     /// Consume a confirmation exactly once. The caller cannot change the IDs or force mode.
@@ -1300,7 +1378,11 @@ fn verify_action_results(
         std::thread::sleep(std::time::Duration::from_millis(100));
     }
 }
-fn scan(backend: &mut dyn Backend, job: &ScanJob) -> Result<(Option<PathBuf>, Dataset), Failure> {
+fn scan(
+    backend: &mut dyn Backend,
+    job: &ScanJob,
+    published_ports: DockerPublications,
+) -> Result<(Option<PathBuf>, Dataset), Failure> {
     job.cancel.check().map_err(Failure::from)?;
     let (path, mut snapshot) = match (&job.path, job.owner) {
         (Some(path), Some(owner)) => {
@@ -1323,11 +1405,38 @@ fn scan(backend: &mut dyn Backend, job: &ScanJob) -> Result<(Option<PathBuf>, Da
             oflh_platform::scan_ports(&job.cancel).map_err(Failure::from)?,
         ),
     };
+    let docker = docker_ports(&mut snapshot, &job.cancel, published_ports)?;
     job.cancel.set_phase(oflh_core::InspectionPhase::Indexing);
     snapshot.normalize();
-    let dataset = Dataset::new(job.generation, snapshot);
+    let dataset = Dataset::with_docker_ports(job.generation, snapshot, docker);
     job.cancel.check().map_err(Failure::from)?;
     Ok((path, dataset))
+}
+
+fn docker_ports(
+    snapshot: &mut Snapshot,
+    cancel: &Cancellation,
+    published_ports: DockerPublications,
+) -> Result<BTreeMap<oflh_core::Port, Vec<DockerPortView>>, Failure> {
+    let mut ports = BTreeMap::<_, Vec<_>>::new();
+    match published_ports(cancel) {
+        Ok(bindings) => {
+            for binding in bindings {
+                let publication = DockerPortView {
+                    name: oflh_core::safe(&binding.name),
+                    container_port: binding.container_port,
+                    binding: Some(binding.clone()),
+                };
+                let matching = ports.entry(binding.host).or_default();
+                if !matching.contains(&publication) {
+                    matching.push(publication);
+                }
+            }
+        }
+        Err(oflh_core::Error::Cancelled) => return Err(oflh_core::Error::Cancelled.into()),
+        Err(error) => snapshot.warnings.push(error.to_string()),
+    }
+    Ok(ports)
 }
 
 fn cancel_scan(state: &mut State) {
@@ -1433,6 +1542,34 @@ mod tests {
     use std::time::Duration;
     use std::time::Instant;
     const TIMEOUT: Duration = Duration::from_secs(5);
+
+    fn test_service(
+        backend: Box<dyn Backend>,
+        notify: impl Fn(Status) + Send + 'static,
+    ) -> std::io::Result<Service> {
+        let recent = RecentTargets::in_memory().map_err(std::io::Error::other)?;
+        Service::start(backend, notify, recent, |_| Ok(Vec::new()))
+    }
+
+    #[test]
+    fn docker_timeout_keeps_native_results_and_adds_a_warning() {
+        let mut snapshot = Snapshot {
+            processes: vec![Process {
+                name: "example".into(),
+                ..Process::default()
+            }],
+            ..Snapshot::default()
+        };
+        let cancel = Cancellation::default();
+        let publications = docker_ports(&mut snapshot, &cancel, |_| {
+            Err(Error::Unavailable("Docker did not respond in time.".into()))
+        })
+        .unwrap();
+        assert!(publications.is_empty());
+        assert_eq!(snapshot.processes[0].name, "example");
+        assert_eq!(snapshot.warnings, ["Docker did not respond in time."]);
+    }
+
     struct Gated {
         started: Sender<PathBuf>,
         release: Receiver<()>,
@@ -1456,7 +1593,7 @@ mod tests {
         let (started_sender, started) = channel();
         let (release, release_receiver) = channel();
         let (notifications, received) = channel();
-        let service = Service::new(
+        let service = test_service(
             Box::new(Gated {
                 started: started_sender,
                 release: release_receiver,
@@ -1540,7 +1677,7 @@ mod tests {
         let (started_sender, started) = channel();
         let (release, release_receiver) = channel();
         let (notifications, received) = channel();
-        let service = Service::new(
+        let service = test_service(
             Box::new(Gated {
                 started: started_sender,
                 release: release_receiver,
@@ -1659,7 +1796,7 @@ mod tests {
     }
     #[test]
     fn wait_acknowledges_immediately_and_can_cancel() {
-        let service = Service::new(
+        let service = test_service(
             Box::new(HeldFixture {
                 scans: Arc::new(AtomicUsize::new(0)),
             }),
@@ -1691,7 +1828,7 @@ mod tests {
         let (started_sender, started) = channel();
         let (release, release_receiver) = channel();
         let (notifications, completed) = channel();
-        let service = Service::new(
+        let service = test_service(
             Box::new(Gated {
                 started: started_sender,
                 release: release_receiver,
@@ -1809,7 +1946,7 @@ mod tests {
         let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let address = listener.local_addr().unwrap();
         let (notifications, completed) = channel();
-        let service = Service::new(Box::new(Recorder::default()), move |status| {
+        let service = test_service(Box::new(Recorder::default()), move |status| {
             notifications.send(status).unwrap();
         })
         .unwrap();
@@ -1854,7 +1991,7 @@ mod tests {
     fn wait_timeout_publishes_failure() {
         let scans = Arc::new(AtomicUsize::new(0));
         let (sender, received) = channel();
-        let service = Service::new(
+        let service = test_service(
             Box::new(HeldFixture {
                 scans: scans.clone(),
             }),
@@ -1975,7 +2112,7 @@ mod tests {
         let directory = tempfile::tempdir().unwrap();
         let file = directory.path().join("Cookies");
         std::fs::write(&file, b"held").unwrap();
-        let service = Service::new(Box::new(Recorder::default()), |_| {}).unwrap();
+        let service = test_service(Box::new(Recorder::default()), |_| {}).unwrap();
         let helper = |identity| Process {
             identity,
             name: "example".into(),
@@ -2064,7 +2201,7 @@ mod tests {
         }
     }
     fn action_service() -> (Service, Identity) {
-        let service = Service::new(Box::new(Recorder::default()), |_| {}).unwrap();
+        let service = test_service(Box::new(Recorder::default()), |_| {}).unwrap();
         let identity = Identity {
             pid: u32::MAX - 1,
             started: u64::MAX,
@@ -2651,6 +2788,19 @@ mod tests {
         );
     }
     #[test]
+    fn docker_stop_requires_a_captured_port_and_confirmation() {
+        let (service, _) = action_service();
+        let revision = service.status().revision;
+        assert!(service.prepare_docker_stop(revision, "invalid").is_err());
+        assert!(
+            service
+                .prepare_docker_stop(revision + 1, "invalid")
+                .is_err()
+        );
+        assert!(service.stop_docker("docker-1").is_err());
+    }
+
+    #[test]
     fn tickets_capture_mode_deduplicate_and_cannot_be_replayed() {
         let (service, identity) = action_service();
         let key = identity_key(identity);
@@ -2762,7 +2912,7 @@ mod tests {
         let (started_sender, started) = channel();
         let (release, release_receiver) = channel();
         let (notifications, received) = channel();
-        let service = Service::new(
+        let service = test_service(
             Box::new(Gated {
                 started: started_sender,
                 release: release_receiver,
@@ -2833,7 +2983,7 @@ mod tests {
         assert_eq!(std::fs::read(&path).unwrap(), b"keep");
     }
     fn completed_file_wait(path: &Path) -> Service {
-        let service = Service::new(Box::new(Recorder::default()), |_| {}).unwrap();
+        let service = test_service(Box::new(Recorder::default()), |_| {}).unwrap();
         let mut state = service.shared.lock();
         state.next_wait = 1;
         state.wait_completed = Some(WaitJob {
@@ -2856,7 +3006,7 @@ mod tests {
     #[test]
     fn move_and_rename_return_the_actual_result_and_cannot_be_replayed() {
         let root = tempfile::tempdir().unwrap();
-        let original = root.path().join("Bestätigung.pdf");
+        let original = root.path().join("BestÃ¤tigung.pdf");
         let folder = root.path().join("destination");
         std::fs::write(&original, b"keep").unwrap();
         std::fs::create_dir(&folder).unwrap();
@@ -2875,7 +3025,7 @@ mod tests {
             actual,
             std::fs::canonicalize(folder)
                 .unwrap()
-                .join("Bestätigung.pdf")
+                .join("BestÃ¤tigung.pdf")
         );
         assert_eq!(std::fs::read(&actual).unwrap(), b"keep");
         assert!(!original.exists());
@@ -2888,14 +3038,14 @@ mod tests {
         let renamed = service
             .wait_follow_up_with_backend(
                 1,
-                WaitFollowUp::Rename("Neue Bestätigung.pdf".into()),
+                WaitFollowUp::Rename("Neue BestÃ¤tigung.pdf".into()),
                 &mut Recorder::default(),
             )
             .unwrap()
             .unwrap();
         assert_eq!(
             renamed,
-            actual.parent().unwrap().join("Neue Bestätigung.pdf")
+            actual.parent().unwrap().join("Neue BestÃ¤tigung.pdf")
         );
         assert_eq!(std::fs::read(renamed).unwrap(), b"keep");
         assert!(!actual.exists());

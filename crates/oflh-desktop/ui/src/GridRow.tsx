@@ -3,7 +3,7 @@ import { PanelRightClose, PanelRightOpen, ShieldCheck } from "lucide-react";
 import { RowIcon } from "./AppIcon";
 import type { Row } from "./api";
 import { useLocale, t, tValue } from "./i18n";
-import { memory, compactPath } from "./state";
+import { memory, compactPath, portOwnerLabel } from "./state";
 import { sessionCell } from "./sessions";
 import type { ColumnKey } from "./Table";
 
@@ -58,6 +58,7 @@ export const GridRow = memo(function GridRow({
   // The text is translated while rendering, so a language switch must reach a
   // row that is otherwise memoized.
   useLocale();
+  const owner = row ? portOwnerLabel(row) : "";
   return (
     <div
       id={`result-row-${index}`}
@@ -94,7 +95,7 @@ export const GridRow = memo(function GridRow({
             <button
               type="button"
               className="process-icon row-details-toggle"
-              aria-label={`${t(expanded ? "common.k_close_details" : "common.k_open_details")} ${t("app.k_details_for")} ${row.name || t("app.k_process_c2e2d662")}${row.port ? ` ${row.port.endpoint}` : ` ${compactPath(row.path, target)}`}`}
+              aria-label={`${t(expanded ? "common.k_close_details" : "common.k_open_details")} ${t("app.k_details_for")} ${owner || t("app.k_process_c2e2d662")}${row.port ? ` ${row.port.endpoint}` : ` ${compactPath(row.path, target)}`}`}
               title={
                 expanded
                   ? t("app.k_close_details_panel")
@@ -118,7 +119,7 @@ export const GridRow = memo(function GridRow({
               reference={row.icon_ref}
               processKey={row.process_key}
             />
-            <span title={row.name}>{row.name || t("app.k_unnamed")}</span>
+            <span title={owner}>{owner || t("app.k_unnamed")}</span>
             {selected && <span className="selection-mark" />}
           </div>
           {!hiddenColumns.has("pid") && (

@@ -157,6 +157,16 @@ processes, with the selected process's details beside the list.
 owning process. It does not show established connections or tell you whether a
 port is reachable from another machine.
 
+The desktop app checks the local Docker Engine when it is accessible, including
+Docker Desktop with the WSL2 backend through the Windows Docker named pipe.
+On Linux and macOS, it checks the local Docker Desktop or system Unix socket.
+Look for **Docker** and the container name in the port
+list. The details show the host port and destination port inside the container.
+You can include the container name in a port search. A Docker publication can
+appear even when the native scan finds no matching socket or process. When a
+port identifies one container, choose **Stop container…** and confirm its name.
+This stops the whole container and affects all its published ports.
+
 File and folder picker controls are hidden in **Ports**. File and folder drops
 are ignored there; switch to **Processes** or **File usages** to inspect a path.
 
@@ -167,6 +177,23 @@ only** keeps owners that also use the inspected path.
 Opening **Local ports** from a process's details scopes the view to that one
 process. The scope survives refresh and termination, so an empty list confirms
 the process's ports are gone. Clear the scope to see everything again.
+
+## Docker
+
+Open **Docker** in the sidebar to list running and stopped containers on the
+local Engine. Search the list by name, image, ID, status, or host port.
+Expand a container to see its image, ID, published ports, and writable layer size.
+
+Click a published TCP port to open the host address and port over HTTP in
+your browser. Wildcard addresses open on the corresponding loopback address.
+Use **Refresh** in the top bar or press **F5** to reload the container list.
+The sidebar shows **Docker** when the local Engine responds.
+
+You can start existing containers or stop them gracefully. **Remove stopped
+containers** previews the current count and writable layer size before
+confirmation, then reports the space Docker reclaimed. The estimate covers
+writable layers. This action deletes stopped containers and their writable
+changes, and keeps images, volumes, and build cache.
 
 ## Selection and copying
 

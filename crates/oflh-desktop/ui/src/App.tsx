@@ -40,11 +40,13 @@ import {
   Maximize2,
   Minimize2,
   Network,
+  Package,
   PanelLeftClose,
   PanelLeftOpen,
   RefreshCw,
   Search,
   ShieldAlert,
+  Square,
   Info,
   Trash2,
   X,
@@ -56,6 +58,7 @@ import {
   errorMessage,
   type ActionResult,
   type Confirmation,
+  type DockerStopConfirmation,
   type Details,
   type Failure,
   type Page,
@@ -73,6 +76,7 @@ import { fileUsageNoticeKeys } from "./coverageNotice";
 import { normalizeTypedPath } from "./targetPath";
 import { TargetHelp } from "./TargetHelp";
 import { Inspector } from "./Inspector";
+import { DockerPanel } from "./DockerPanel";
 import { useDebouncedValue } from "./useDebouncedValue";
 import { useStableCallback } from "./useStableCallback";
 import { Modal } from "./Modal";
@@ -103,7 +107,8 @@ import {
   type MessageKey,
 } from "./i18n";
 
-type View = "ports" | "processes" | "handles" | "history" | "settings";
+type View =
+  "ports" | "processes" | "handles" | "history" | "settings" | "docker";
 const AboutDialog = lazy(() =>
   import("./AboutDialog").then((module) => ({ default: module.AboutDialog })),
 );
@@ -261,6 +266,23 @@ export function App() {
   const [backgroundScan, setBackgroundScan] = useState(false);
   const backgroundRevision = useRef(0);
   const [view, setView] = useState<View>("processes");
+  const [dockerRefresh, setDockerRefresh] = useState(0);
+  const [dockerAvailable, setDockerAvailable] = useState(false);
+  const checkDocker = useCallback(() => {
+    void api
+      .dockerAvailable()
+      .catch(() => false)
+      .then((available) => {
+        setDockerAvailable(available);
+        if (!available)
+          setView((current) => (current === "docker" ? "processes" : current));
+      });
+  }, []);
+  useEffect(() => {
+    checkDocker();
+    window.addEventListener("focus", checkDocker);
+    return () => window.removeEventListener("focus", checkDocker);
+  }, [checkDocker]);
   const dropTarget = useRef<(request: number) => void>(() => {});
   const [gridRevision, setGridRevision] = useState(0);
   // A failed page ends presentation work without making stale rows actionable.
@@ -392,6 +414,9 @@ export function App() {
     null,
   );
   const [confirmation, setConfirmation] = useState<Confirmation | null>(null);
+  const [dockerConfirmation, setDockerConfirmation] = useState<
+    (DockerStopConfirmation & { processKey: string }) | null
+  >(null);
   const [ancestorOwner, setAncestorOwner] = useState<string | null>(null);
   const [resultContext, setResultContext] = useState<{
     confirmation: Confirmation;
@@ -739,7 +764,15 @@ export function App() {
         setStartingScan(false);
       });
   };
-  const refresh = () => runScan(() => api.refresh(), view, false);
+  const refresh = () => {
+    if (view === "docker") {
+      checkDocker();
+      setDockerRefresh((generation) => generation + 1);
+    } else {
+      checkDocker();
+      if (status.revision) runScan(() => api.refresh(), view, false);
+    }
+  };
   const closeInspection = () => {
     if (scanUnavailable || scanRequestPending.current || acting) return;
     scanRequestPending.current = true;
@@ -990,6 +1023,66 @@ export function App() {
       .catch(report)
       .finally(() => setActing(false));
   };
+  const selectedDockerPort =
+    view === "ports" &&
+    activeRow?.revision === status.revision &&
+    activeRow.queryKey === tableQueryKey &&
+    selected.size === 1 &&
+    selected.has(activeRow.row.process_key) &&
+    activeRow.row.port?.docker?.length
+      ? activeRow.row.port
+      : null;
+
+  const prepareDockerStop = (reference: string, processKey: string) => {
+    setContext(null);
+    setActing(true);
+    void api
+      .prepareDockerStop(status.revision, reference)
+      .then((value) => {
+        setActing(false);
+        setDockerConfirmation({ ...value, processKey });
+      })
+      .catch((failure) => {
+        setActing(false);
+        report(failure);
+      });
+  };
+  const dismissDockerStop = () => {
+    if (acting) return;
+    setDockerConfirmation(null);
+    void api.dismiss().catch(report);
+  };
+  const stopDocker = () => {
+    if (!dockerConfirmation || acting) return;
+    const { ticket, processKey } = dockerConfirmation;
+    setActing(true);
+    void api
+      .stopDocker(ticket)
+      .then(() => {
+        // This selection refers to the publication that was stopped. The
+        // process behind it may still be alive and serve other ports.
+        setSelected((current) => {
+          if (!current.has(processKey)) return current;
+          const next = new Set(current);
+          next.delete(processKey);
+          return next;
+        });
+        setFocused((current) => (current === processKey ? null : current));
+        setActiveRow((current) =>
+          current?.row.process_key === processKey ? null : current,
+        );
+        setDetails((current) =>
+          current?.process.process_key === processKey ? null : current,
+        );
+        setToast(t("termination.k_docker_stopped"));
+        runScan(api.refresh, "ports", false, true);
+      })
+      .catch(report)
+      .finally(() => {
+        setDockerConfirmation(null);
+        setActing(false);
+      });
+  };
   const dismiss = () => {
     if (acting) return;
     setConfirmation(null);
@@ -1109,6 +1202,14 @@ export function App() {
         (event.target instanceof HTMLElement && event.target.isContentEditable);
       const command = event.metaKey || event.ctrlKey;
       if (
+        view === "docker" &&
+        (event.key === "F5" || (command && event.key.toLowerCase() === "r"))
+      ) {
+        event.preventDefault();
+        refresh();
+        return;
+      }
+      if (
         inspectionLocked &&
         (event.key === "F5" ||
           (command &&
@@ -1142,9 +1243,17 @@ export function App() {
         );
       } else if (!editing && event.ctrlKey && event.key === "Tab") {
         event.preventDefault();
-        const views = ["processes", "handles", "ports", "history"] as const;
+        const views = (
+          ["processes", "handles", "ports", "docker", "history"] as const
+        ).filter((item) => item !== "docker" || dockerAvailable);
         const index = views.findIndex((item) => item === view);
-        changeView(views[(index + (event.shiftKey ? 3 : 1) + 4) % 4]);
+        const next =
+          index < 0
+            ? event.shiftKey
+              ? views.length - 1
+              : 0
+            : (index + (event.shiftKey ? -1 : 1) + views.length) % views.length;
+        changeView(views[next]);
       } else if (
         !editing &&
         command &&
@@ -1171,7 +1280,7 @@ export function App() {
         event.key === "F5"
       ) {
         event.preventDefault();
-        if (status.revision) refresh();
+        refresh();
       } else if (command && event.key.toLowerCase() === "o") {
         event.preventDefault();
         runScan(() => api.choose(event.shiftKey));
@@ -1222,6 +1331,7 @@ export function App() {
     }
   };
   const changeView = (next: View) => {
+    if (next === "docker" && !dockerAvailable) return;
     if (
       inspectionLocked ||
       statusRef.current.scanning ||
@@ -1232,7 +1342,8 @@ export function App() {
     setScope(null);
     setSort("relevance");
     setDescending(false);
-    if (next === "settings" || next === "history") setMaximized(false);
+    if (next === "settings" || next === "history" || next === "docker")
+      setMaximized(false);
     if (next === "ports" && !status.revision && !status.scanning)
       runScan(() => api.ports(), "ports");
   };
@@ -1274,7 +1385,9 @@ export function App() {
             />
           )}
           <button
-            disabled={!status.revision || scanUnavailable}
+            disabled={
+              view !== "docker" && (!status.revision || scanUnavailable)
+            }
             onClick={refresh}
             title={`${t("status.k_refresh")} (${modifier}+R ${t("common.k_or")} F5)`}
           >
@@ -1354,6 +1467,16 @@ export function App() {
             <span className="nav-badge">{status.ports || ""}</span>
             {shortcut("3")}
           </button>
+          {dockerAvailable && (
+            <button
+              title="Docker"
+              className={view === "docker" ? "active" : ""}
+              onClick={() => changeView("docker")}
+            >
+              <Package size={17} />
+              <span className="nav-label">Docker</span>
+            </button>
+          )}
           <button
             title={`${t("history.k_recent_targets")} (${modifier}+4)`}
             className={view === "history" ? "active" : ""}
@@ -1827,34 +1950,63 @@ export function App() {
                   {selected.size > 0 ? (
                     <div className="selection-toolbar">
                       <strong>
-                        {selected.size}{" "}
-                        {selected.size === 1
-                          ? t("app.k_process_c2e2d662")
-                          : t("navigation.k_processes_da2c4eba")}{" "}
-                        {t("selection.k_selected")}
+                        {selectedDockerPort
+                          ? selectedDockerPort.docker
+                              ?.map(({ name }) => name)
+                              .join(", ")
+                          : `${selected.size} ${t(
+                              selected.size === 1
+                                ? "app.k_process_c2e2d662"
+                                : "navigation.k_processes_da2c4eba",
+                            )} ${t("selection.k_selected")}`}
                       </strong>
-                      <span className="muted">
-                        {t(
-                          "selection.k_may_include_processes_outside_this_view",
-                        )}
-                      </span>
+                      {!selectedDockerPort && (
+                        <span className="muted">
+                          {t(
+                            "selection.k_may_include_processes_outside_this_view",
+                          )}
+                        </span>
+                      )}
                       <button onClick={() => copy()}>
                         <Copy size={13} />
                         {t("selection.k_copy")}
                       </button>
-                      <button
-                        disabled={acting || inspectionLocked}
-                        onClick={() => prepare(false)}
-                      >
-                        {t("termination.k_terminate")}
-                      </button>
-                      <button
-                        className="danger-text"
-                        disabled={acting || inspectionLocked}
-                        onClick={() => prepare(true)}
-                      >
-                        {t("termination.k_force_terminate")}
-                      </button>
+                      {selectedDockerPort ? (
+                        selectedDockerPort.can_stop_docker && (
+                          <button
+                            className="danger-text"
+                            disabled={acting || inspectionLocked}
+                            onClick={() =>
+                              prepareDockerStop(
+                                selectedDockerPort.reference,
+                                activeRow!.row.process_key,
+                              )
+                            }
+                          >
+                            <Square size={13} aria-hidden="true" />
+                            {t("termination.k_review_docker_stop")}
+                          </button>
+                        )
+                      ) : (
+                        <>
+                          <button
+                            className="danger-text"
+                            disabled={acting || inspectionLocked}
+                            onClick={() => prepare(false)}
+                          >
+                            <Square size={13} aria-hidden="true" />
+                            {t("termination.k_terminate")}
+                          </button>
+                          <button
+                            className="danger-text force-action"
+                            disabled={acting || inspectionLocked}
+                            onClick={() => prepare(true)}
+                          >
+                            <ShieldAlert size={13} aria-hidden="true" />
+                            {t("termination.k_force_terminate")}
+                          </button>
+                        </>
+                      )}
                       <button
                         disabled={inspectionLocked}
                         onClick={() => setSelected(new Set())}
@@ -1900,6 +2052,13 @@ export function App() {
                     {details && (
                       <Inspector
                         onWait={setWaitSelection}
+                        onDockerStop={(reference) =>
+                          prepareDockerStop(
+                            reference,
+                            details.process.process_key,
+                          )
+                        }
+                        dockerStopDisabled={acting || inspectionLocked}
                         waitDisabled={inspectionLocked || status.wait.waiting}
                         target={status.target}
                         revealMatches={
@@ -2023,6 +2182,18 @@ export function App() {
                 </>
               )}
             </>
+          ) : view === "docker" ? (
+            <DockerPanel
+              refreshGeneration={dockerRefresh}
+              onContainerChanged={() => {
+                if (
+                  status.revision &&
+                  statusRef.current.revision === status.revision &&
+                  !statusRef.current.scanning
+                )
+                  runScan(api.refresh, "ports", false, true);
+              }}
+            />
           ) : view === "history" ? (
             <div className="content-page">
               <span className="eyebrow">{t("history.k_saved_history")}</span>
@@ -2445,7 +2616,7 @@ export function App() {
             {t("app.k_independent_project_by")}{" "}
             <button
               className="footer-profile"
-              title={`${t("app.k_open_cf9b7706")} Karim Zouine ${t("app.k_github_profile")}`}
+              title={t("app.k_open_karim_zouine_website")}
               onClick={() => void api.openProfile().catch(report)}
             >
               Karim Zouine
@@ -2627,7 +2798,7 @@ export function App() {
             {t("app.k_actions_for_pid")} {context.pid}
           </p>
           <div className="context-actions">
-            {(context.path || context.port) && (
+            {(context.path || (context.port && !context.port.docker_only)) && (
               <button
                 disabled={status.wait.waiting || inspectionLocked}
                 onClick={() => {
@@ -2771,16 +2942,39 @@ export function App() {
                   {t("inspector.k_inspect_owner_folder")}
                 </button>
               )}
-            {context.actionable && (
+            {context.port?.can_stop_docker && (
               <>
                 <hr />
-                <button onClick={() => prepare(false, [context.process_key])}>
+                <button
+                  className="danger-text"
+                  disabled={acting || inspectionLocked}
+                  onClick={() =>
+                    prepareDockerStop(
+                      context.port!.reference,
+                      context.process_key,
+                    )
+                  }
+                >
+                  <Square size={14} aria-hidden="true" />
+                  {t("termination.k_review_docker_stop")}
+                </button>
+              </>
+            )}
+            {context.actionable && !context.port?.docker?.length && (
+              <>
+                <hr />
+                <button
+                  className="danger-text"
+                  onClick={() => prepare(false, [context.process_key])}
+                >
+                  <Square size={14} aria-hidden="true" />
                   {t("termination.k_terminate")}
                 </button>
                 <button
-                  className="danger-text"
+                  className="danger-text force-action"
                   onClick={() => prepare(true, [context.process_key])}
                 >
+                  <ShieldAlert size={14} aria-hidden="true" />
                   {t("termination.k_force_terminate")}
                 </button>
               </>
@@ -2806,6 +3000,30 @@ export function App() {
               onClick={() => setShowThemeWelcome(false)}
             >
               {t("app.k_apply_theme")}
+            </button>
+          </div>
+        </Modal>
+      )}
+      {dockerConfirmation && (
+        <Modal
+          title={t("termination.k_confirm_docker_stop", {
+            name: dockerConfirmation.name,
+          })}
+          danger
+          close={dismissDockerStop}
+        >
+          <p>{t("termination.k_docker_stop_impact")}</p>
+          <div className="modal-actions">
+            <button
+              data-default-focus
+              disabled={acting}
+              onClick={dismissDockerStop}
+            >
+              {t("common.k_cancel")}
+            </button>
+            <button className="danger" disabled={acting} onClick={stopDocker}>
+              {acting && <LoaderCircle size={14} className="spin" />}
+              {t("termination.k_stop_docker")}
             </button>
           </div>
         </Modal>

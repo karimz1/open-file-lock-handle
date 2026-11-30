@@ -1,6 +1,6 @@
 import type { Row } from "./api";
 import type { ColumnKey } from "./Table";
-import { compactPath, memory } from "./state";
+import { compactPath, memory, portOwnerLabel } from "./state";
 import { t, tValue } from "./i18n";
 import { sessionCell } from "./sessions";
 
@@ -13,7 +13,7 @@ export function columnText(
 ): string {
   switch (column) {
     case "process":
-      return row.name || t("app.k_unnamed");
+      return portOwnerLabel(row) || t("app.k_unnamed");
     case "pid":
       return String(row.pid || "—");
     case "user":

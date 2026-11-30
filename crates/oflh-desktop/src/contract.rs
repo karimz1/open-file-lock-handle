@@ -638,6 +638,34 @@ pub struct PortView {
     pub endpoint: String,
     /// Opaque snapshot reference for copying the exact binding.
     pub reference: String,
+    /// Docker Engine publications matching this host endpoint.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub docker: Vec<DockerPortView>,
+    /// Whether Docker reported this binding without a matching native socket.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub docker_only: bool,
+    /// A unique container can be stopped for this binding.
+    pub can_stop_docker: bool,
+}
+
+/// The container and destination port reported for a Docker publication.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize)]
+pub struct DockerPortView {
+    /// Sanitized container name.
+    pub name: String,
+    /// Port inside the container.
+    pub container_port: u16,
+    #[serde(skip)]
+    pub(crate) binding: Option<oflh_platform::docker::PublishedPort>,
+}
+
+/// A pending stop for a container identified through its published port.
+#[derive(Clone, Debug, Serialize)]
+pub struct DockerStopConfirmation {
+    /// Single-use ticket for this exact container.
+    pub ticket: String,
+    /// Name of the whole container that will stop.
+    pub name: String,
 }
 
 /// A login session, as shown next to a process.
