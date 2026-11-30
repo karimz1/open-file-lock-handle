@@ -28,6 +28,7 @@
 
 .docker-table table {
   width: 100%;
+  table-layout: fixed;
   border-collapse: collapse;
   text-align: left;
 }
@@ -49,6 +50,18 @@
   top: 0;
   z-index: 1;
   background: var(--sidebar);
+}
+
+.docker-table thead th:nth-child(2) {
+  width: 16%;
+}
+
+.docker-table thead th:nth-child(3) {
+  width: 34%;
+}
+
+.docker-table thead .docker-row-action {
+  width: 24%;
 }
 
 .docker-container-details summary {
@@ -114,13 +127,28 @@
   margin-top: 0;
 }
 
-.docker-page select {
+.docker-state-filter {
+  position: relative;
+}
+
+.docker-state-filter select {
+  appearance: none;
   min-height: 2.6rem;
   padding: 0.4rem 0.65rem;
+  padding-inline-end: 2.25rem;
   border: 1px solid var(--border);
   border-radius: 5px;
   background: var(--panel);
   color: var(--text);
+}
+
+.docker-state-filter > svg {
+  position: absolute;
+  inset-inline-end: 0.75rem;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--muted);
+  pointer-events: none;
 }
 
 .docker-skeleton {
@@ -159,24 +187,41 @@
   justify-self: end;
 }
 
+.docker-table tr[aria-busy="true"] {
+  background-color: var(--sidebar);
+}
+
 @media (prefers-reduced-motion: no-preference) {
-  .docker-skeleton-row span {
-    animation: docker-skeleton-pulse 1.4s ease-in-out infinite alternate;
+  .docker-skeleton,
+  .docker-table tr[aria-busy="true"] {
+    background-image: linear-gradient(
+      105deg,
+      transparent 35%,
+      color-mix(in srgb, var(--muted) 17%, transparent) 50%,
+      transparent 65%
+    );
+    background-size: 250% 100%;
+    animation: docker-loading-sweep 1.5s ease-in-out infinite;
   }
 
   .docker-table {
-    animation: docker-table-appear 160ms ease-out;
+    animation: docker-table-appear 240ms ease-out;
   }
 }
 
-@keyframes docker-skeleton-pulse {
+@keyframes docker-loading-sweep {
+  from {
+    background-position: 100% 0;
+  }
+
   to {
-    opacity: 0.45;
+    background-position: 0 0;
   }
 }
 
 @keyframes docker-table-appear {
   from {
-    opacity: 0;
+    opacity: 0.35;
+    filter: blur(2px);
   }
 }

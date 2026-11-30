@@ -1,4 +1,10 @@
-import { ExternalLink, Search, Square, Trash2 } from "lucide-react";
+import {
+  ChevronDown,
+  ExternalLink,
+  Search,
+  Square,
+  Trash2,
+} from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, errorMessage, type DockerContainer } from "./api";
 import { t } from "./i18n";
@@ -19,6 +25,9 @@ export function DockerPanel({
     null,
   );
   const [busy, setBusy] = useState(false);
+  const [changingContainer, setChangingContainer] = useState<string | null>(
+    null,
+  );
   const refreshed = useRef<number | null>(null);
   const [error, setError] = useState("");
   const loading = !containers && !error;
@@ -81,16 +90,18 @@ export function DockerPanel({
       if (pending === "prune") {
         setReclaimed(await api.dockerPruneStopped());
       } else {
+        setChangingContainer(pending.id);
         await api.dockerSetRunning(pending.id, canStart(pending));
         onContainerChanged();
       }
+      await refresh();
     } catch (failure) {
       setContainers(null);
       setError(errorMessage(failure));
       setBusy(false);
-      return;
+    } finally {
+      setChangingContainer(null);
     }
-    await refresh();
   };
 
   return (
@@ -129,24 +140,27 @@ export function DockerPanel({
               onChange={(event) => setQuery(event.target.value)}
             />
           </label>
-          <select
-            aria-label={t("docker.k_state")}
-            value={stateFilter}
-            disabled={loading}
-            onChange={(event) => setStateFilter(event.target.value)}
-          >
-            <option value="">{t("docker.k_all_states")}</option>
-            {[
-              ...new Set([
-                ...(stateFilter ? [stateFilter] : []),
-                ...(containers?.map(({ state }) => state) ?? []),
-              ]),
-            ].map((state) => (
-              <option key={state} value={state}>
-                {stateLabel(state)}
-              </option>
-            ))}
-          </select>
+          <div className="docker-state-filter">
+            <select
+              aria-label={t("docker.k_state")}
+              value={stateFilter}
+              disabled={loading}
+              onChange={(event) => setStateFilter(event.target.value)}
+            >
+              <option value="">{t("docker.k_all_states")}</option>
+              {[
+                ...new Set([
+                  ...(stateFilter ? [stateFilter] : []),
+                  ...(containers?.map(({ state }) => state) ?? []),
+                ]),
+              ].map((state) => (
+                <option key={state} value={state}>
+                  {stateLabel(state)}
+                </option>
+              ))}
+            </select>
+            <ChevronDown size={16} aria-hidden="true" />
+          </div>
         </div>
       )}
       {!!containers?.length && visible?.length === 0 && (
@@ -187,7 +201,10 @@ export function DockerPanel({
             </thead>
             <tbody>
               {visible.map((container) => (
-                <tr key={container.id}>
+                <tr
+                  key={container.id}
+                  aria-busy={changingContainer === container.id || undefined}
+                >
                   <th scope="row">
                     <details className="docker-container-details">
                       <summary>{container.name}</summary>

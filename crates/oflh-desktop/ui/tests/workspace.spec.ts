@@ -597,6 +597,11 @@ test.beforeEach(async ({ page }) => {
           if (command === "docker_stats")
             return { cpu_percent: 12.5, memory_bytes: 1048576 };
           if (command === "docker_set_running") {
+            if (flags.has("holdDockerStop") && !args.running) {
+              await new Promise<void>((resolve) => {
+                (window as any).__releaseDockerStopForTest = resolve;
+              });
+            }
             const container = dockerContainers.find(({ id }) => id === args.id);
             if (!container) throw new Error("Unknown Docker container");
             container.state = args.running ? "running" : "exited";
@@ -2743,7 +2748,7 @@ test("Docker preloads with a skeleton and retains rows during reopening", async 
 test("Docker tab opens ports, manages containers, and previews cleanup", async ({
   page,
 }) => {
-  await page.goto("/");
+  await page.goto("/?holdDockerStop");
   await page.getByRole("button", { name: "Docker", exact: true }).click();
   await expect(
     page.getByRole("heading", { name: "Docker", exact: true }),
@@ -2790,12 +2795,25 @@ test("Docker tab opens ports, manages containers, and previews cleanup", async (
     "a".repeat(64),
   );
 
+  const columnWidths = () =>
+    page
+      .getByRole("columnheader")
+      .evaluateAll((headers) =>
+        headers.map((header) => header.getBoundingClientRect().width),
+      );
+  const widthsBeforeStop = await columnWidths();
   await web.getByRole("button", { name: "Stop container" }).click();
   await page
     .getByRole("dialog")
     .getByRole("button", { name: "Stop container" })
     .click();
+  await expect(web).toHaveAttribute("aria-busy", "true");
+  await expect(old).toBeVisible();
+  expect(await columnWidths()).toEqual(widthsBeforeStop);
+  await page.evaluate(() => (window as any).__releaseDockerStopForTest());
   await expect(web).toContainText("Stopped");
+  await expect(web).not.toHaveAttribute("aria-busy", "true");
+  expect(await columnWidths()).toEqual(widthsBeforeStop);
   await web.getByRole("button", { name: "Start container" }).click();
   await page
     .getByRole("dialog")
@@ -2858,29 +2876,56 @@ test("Docker tab scrolls and filters containers in a short window", async ({
   await expect(page.getByText("No matching containers.")).toBeVisible();
 });
 
-test("Docker tab stays hidden when the local engine is unavailable", async ({
+test("Desktop inspections and navigation work without Docker installed", async ({
   page,
 }) => {
   await page.goto("/?noDocker");
-  await expect
-    .poll(() =>
-      page.evaluate(() =>
-        (window as any).__testCalls.some(
-          (call: any) => call.command === "docker_available",
-        ),
+  const commands = () =>
+    page.evaluate(() =>
+      (window as any).__testCalls.map(
+        ({ command }: { command: string }) => command,
       ),
-    )
-    .toBe(true);
+    );
+  await expect.poll(commands).toContain("docker_available");
   await expect(
     page.getByRole("button", { name: "Docker", exact: true }),
   ).toHaveCount(0);
-  await page.keyboard.press("Control+4");
+  await expect(page.getByText("1500 results")).toBeVisible();
+  await page.getByRole("button", { name: /^File usages/ }).click();
+  await expect(page.getByRole("grid")).toBeVisible();
+
+  await page.getByRole("button", { name: /^Ports/ }).click();
+  const ports = page.getByRole("grid", {
+    name: "Local TCP listeners and UDP bindings",
+  });
+  await expect(ports.getByText("8080", { exact: true })).toBeVisible();
+  await expect(ports.getByText("BOUND", { exact: true })).toBeVisible();
+
+  await page.keyboard.press("Control+Tab");
   await expect(
     page.getByRole("heading", { name: "Recent targets", exact: true }),
   ).toBeVisible();
+  await page.keyboard.press("Control+Shift+Tab");
+  await expect(ports).toBeVisible();
+  await page.getByRole("button", { name: "Open file", exact: true }).click();
+  await expect.poll(commands).toContain("choose");
   await expect(
-    page.getByRole("heading", { name: "Docker", exact: true }),
+    page.getByRole("heading", { name: "Processes", exact: true }),
+  ).toBeVisible();
+
+  await page.getByRole("button", { name: "Refresh", exact: true }).click();
+  await expect.poll(commands).toContain("refresh");
+  await expect(page.getByText("1500 results")).toBeVisible();
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: "Docker", exact: true }),
   ).toHaveCount(0);
+  expect(
+    (await commands()).filter(
+      (command: string) =>
+        command.includes("docker") && command !== "docker_available",
+    ),
+  ).toEqual([]);
 });
 
 test("parent termination verifies exit, clears stale details and refreshes", async ({
