@@ -2733,6 +2733,7 @@ test("Docker preloads with a skeleton and retains rows during reopening", async 
   await docker.click();
   const skeleton = page.locator(".docker-skeleton");
   await expect(skeleton).toBeVisible();
+  await expect(skeleton).toHaveCSS("animation-name", "none");
   await page.evaluate(() => (window as any).__releaseDockerForTest());
   const row = page.getByRole("row").filter({ hasText: "web-fixture" });
   await expect(row).toBeVisible();
@@ -2741,8 +2742,22 @@ test("Docker preloads with a skeleton and retains rows during reopening", async 
   await docker.click();
   await expect.poll(count).toBe(2);
   await expect(row).toBeVisible();
+  await expect(page.getByRole("region", { name: "Container list" })).toHaveCSS(
+    "animation-name",
+    "none",
+  );
   await expect(skeleton).toHaveCount(0);
   await page.evaluate(() => (window as any).__releaseDockerForTest());
+
+  const stop = row.getByRole("button", { name: "Stop container" });
+  await expect(stop).toBeEnabled();
+  await page.getByRole("button", { name: "Refresh", exact: true }).click();
+  await expect.poll(count).toBe(3);
+  await expect(stop).toBeDisabled();
+  await expect(stop).toHaveCSS("opacity", "1");
+  await page.evaluate(() => (window as any).__releaseDockerForTest());
+  await expect(stop).toBeEnabled();
+  await expect(stop).toHaveCSS("opacity", "1");
 });
 
 test("Docker tab opens ports, manages containers, and previews cleanup", async ({

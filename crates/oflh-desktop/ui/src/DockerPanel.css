@@ -81,6 +81,12 @@
 .docker-table .docker-row-action {
   text-align: end;
 }
+
+/* Keep row actions visually stable while their cached state is refreshed. */
+.docker-row-action button:disabled {
+  opacity: 1;
+}
+
 .docker-state {
   display: inline-flex;
   align-items: center;
@@ -179,7 +185,6 @@
   height: 0.75rem;
   border-radius: 1rem;
   background: var(--muted);
-  filter: blur(2px);
   opacity: 0.25;
 }
 
@@ -189,39 +194,4 @@
 
 .docker-table tr[aria-busy="true"] {
   background-color: var(--sidebar);
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .docker-skeleton,
-  .docker-table tr[aria-busy="true"] {
-    background-image: linear-gradient(
-      105deg,
-      transparent 35%,
-      color-mix(in srgb, var(--muted) 17%, transparent) 50%,
-      transparent 65%
-    );
-    background-size: 250% 100%;
-    animation: docker-loading-sweep 1.5s ease-in-out infinite;
-  }
-
-  .docker-table {
-    animation: docker-table-appear 240ms ease-out;
-  }
-}
-
-@keyframes docker-loading-sweep {
-  from {
-    background-position: 100% 0;
-  }
-
-  to {
-    background-position: 0 0;
-  }
-}
-
-@keyframes docker-table-appear {
-  from {
-    opacity: 0.35;
-    filter: blur(2px);
-  }
 }
