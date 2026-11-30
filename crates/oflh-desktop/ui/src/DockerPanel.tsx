@@ -6,9 +6,11 @@ import { Modal } from "./Modal";
 import "./DockerPanel.css";
 
 export function DockerPanel({
+  active,
   onContainerChanged,
   refreshGeneration,
 }: {
+  active: boolean;
   onContainerChanged: () => void;
   refreshGeneration: number;
 }) {
@@ -19,19 +21,30 @@ export function DockerPanel({
   const [busy, setBusy] = useState(false);
   const refreshed = useRef<number | null>(null);
   const [error, setError] = useState("");
+  const loading = !containers && !error;
   const [reclaimed, setReclaimed] = useState<number | null>(null);
   const [query, setQuery] = useState("");
+  const [stateFilter, setStateFilter] = useState("");
   const stopped = containers?.filter(canPrune) ?? [];
   const estimate = total(stopped.map(({ writable_bytes }) => writable_bytes));
   const search = query.trim().toLowerCase();
-  const visible = containers?.filter((container) =>
-    [
-      container.name,
-      container.image,
-      container.id,
-      stateLabel(container.state),
-      ...container.ports.map(({ number }) => String(number)),
-    ].some((value) => value.toLowerCase().includes(search)),
+  const visible = containers?.filter(
+    (container) =>
+      (!stateFilter || container.state === stateFilter) &&
+      [
+        container.name,
+        container.image,
+        container.id,
+        stateLabel(container.state),
+        ...container.ports.flatMap(
+          ({ address, number, protocol, destination }) => [
+            address,
+            String(number),
+            protocol,
+            String(destination),
+          ],
+        ),
+      ].some((value) => value.toLowerCase().includes(search)),
   );
 
   const refresh = useCallback(async () => {
@@ -53,6 +66,10 @@ export function DockerPanel({
       void refresh();
     }
   }, [busy, refresh, refreshGeneration]);
+
+  useEffect(() => {
+    if (!active) setPending(null);
+  }, [active]);
 
   const confirm = async () => {
     if (!pending || busy) return;
@@ -77,7 +94,11 @@ export function DockerPanel({
   };
 
   return (
-    <section className="content-page docker-page" aria-busy={busy}>
+    <section
+      className="content-page docker-page"
+      hidden={!active}
+      aria-busy={busy || loading}
+    >
       <header className="docker-heading">
         <h1>Docker</h1>
         <button
@@ -94,24 +115,57 @@ export function DockerPanel({
           {t("docker.k_reclaimed", { size: bytes(reclaimed) })}
         </p>
       )}
-      {busy && !containers && <p role="status">{t("docker.k_loading")}</p>}
       {containers?.length === 0 && <p>{t("docker.k_empty")}</p>}
-      {!!containers?.length && (
+      {(loading || !!containers?.length) && (
         <div className="recent-toolbar">
           <label className="recent-search">
             <Search size={15} aria-hidden="true" />
             <input
               type="search"
+              disabled={loading}
               aria-label={t("docker.k_search")}
               placeholder={t("docker.k_search")}
               value={query}
               onChange={(event) => setQuery(event.target.value)}
             />
           </label>
+          <select
+            aria-label={t("docker.k_state")}
+            value={stateFilter}
+            disabled={loading}
+            onChange={(event) => setStateFilter(event.target.value)}
+          >
+            <option value="">{t("docker.k_all_states")}</option>
+            {[
+              ...new Set([
+                ...(stateFilter ? [stateFilter] : []),
+                ...(containers?.map(({ state }) => state) ?? []),
+              ]),
+            ].map((state) => (
+              <option key={state} value={state}>
+                {stateLabel(state)}
+              </option>
+            ))}
+          </select>
         </div>
       )}
       {!!containers?.length && visible?.length === 0 && (
         <p>{t("docker.k_no_matches")}</p>
+      )}
+      {loading && (
+        <div className="recent-list docker-skeleton">
+          <span className="sr-only" role="status">
+            {t("docker.k_loading")}
+          </span>
+          {[0, 1, 2, 3].map((row) => (
+            <div className="docker-skeleton-row" aria-hidden="true" key={row}>
+              <span />
+              <span />
+              <span />
+              <span />
+            </div>
+          ))}
+        </div>
       )}
       {!!visible?.length && (
         <div
@@ -125,6 +179,7 @@ export function DockerPanel({
               <tr>
                 <th scope="col">{t("docker.k_container")}</th>
                 <th scope="col">{t("docker.k_state")}</th>
+                <th scope="col">{t("docker.k_host_ports")}</th>
                 <th scope="col" className="docker-row-action">
                   {t("docker.k_action")}
                 </th>
@@ -147,36 +202,6 @@ export function DockerPanel({
                           {t("docker.k_writable")} ·{" "}
                           {bytes(container.writable_bytes)}
                         </small>
-                        <div className="docker-ports">
-                          {container.ports.map(
-                            ({ address, number, protocol, destination }) => {
-                              const host = address.includes(":")
-                                ? `[${address}]`
-                                : address;
-                              const label = `${host}:${number} → ${destination}/${protocol}`;
-                              return protocol === "TCP" ? (
-                                <button
-                                  key={label}
-                                  className="docker-port"
-                                  title={t("docker.k_open_port")}
-                                  onClick={() => {
-                                    void api
-                                      .openDockerPort(address, number)
-                                      .catch((failure) =>
-                                        setError(errorMessage(failure)),
-                                      );
-                                  }}
-                                >
-                                  <code>{label}</code>
-                                  <ExternalLink size={12} aria-hidden="true" />
-                                </button>
-                              ) : (
-                                <code key={label}>{label}</code>
-                              );
-                            },
-                          )}
-                          {!container.ports.length && "–"}
-                        </div>
                       </div>
                     </details>
                   </th>
@@ -184,6 +209,38 @@ export function DockerPanel({
                     <span className="docker-state" data-state={container.state}>
                       {stateLabel(container.state)}
                     </span>
+                  </td>
+                  <td>
+                    <div className="docker-ports">
+                      {container.ports.map(
+                        ({ address, number, protocol, destination }) => {
+                          const host = address.includes(":")
+                            ? `[${address}]`
+                            : address;
+                          const label = `${host}:${number} → ${destination}/${protocol}`;
+                          return protocol === "TCP" ? (
+                            <button
+                              key={label}
+                              className="docker-port"
+                              title={t("docker.k_open_port")}
+                              onClick={() => {
+                                void api
+                                  .openDockerPort(address, number)
+                                  .catch((failure) =>
+                                    setError(errorMessage(failure)),
+                                  );
+                              }}
+                            >
+                              <code>{label}</code>
+                              <ExternalLink size={12} aria-hidden="true" />
+                            </button>
+                          ) : (
+                            <code key={label}>{label}</code>
+                          );
+                        },
+                      )}
+                      {!container.ports.length && "–"}
+                    </div>
                   </td>
                   <td className="docker-row-action">
                     {(canStart(container) || canStop(container)) && (
@@ -211,7 +268,7 @@ export function DockerPanel({
           </table>
         </div>
       )}
-      {pending && (
+      {active && pending && (
         <Modal
           title={
             pending === "prune"

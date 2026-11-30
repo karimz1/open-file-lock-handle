@@ -585,7 +585,14 @@ test.beforeEach(async ({ page }) => {
             };
           }
           if (command === "docker_available") return !flags.has("noDocker");
-          if (command === "docker_containers") return dockerContainers;
+          if (command === "docker_containers") {
+            if (flags.has("holdDocker")) {
+              await new Promise<void>((resolve) => {
+                (window as any).__releaseDockerForTest = resolve;
+              });
+            }
+            return dockerContainers;
+          }
           if (command === "open_docker_port") return;
           if (command === "docker_stats")
             return { cpu_percent: 12.5, memory_bytes: 1048576 };
@@ -2408,7 +2415,7 @@ test("confirmation without impact adds nothing to the target row", async ({
 });
 
 for (const initialTarget of ["/", "/?empty-target"]) {
-  test(`Ports hides file and folder controls and restores them in other views (${initialTarget})`, async ({
+  test(`Ports keeps the sidebar file and folder controls available (${initialTarget})`, async ({
     page,
   }) => {
     await page.goto(initialTarget);
@@ -2427,19 +2434,19 @@ for (const initialTarget of ["/", "/?empty-target"]) {
         name: "Local TCP listeners and UDP bindings",
       }),
     ).toBeVisible();
-    for (const label of [
-      "Open file",
-      "Open folder",
-      "Choose file",
-      "Choose folder",
-    ]) {
+    for (const label of ["Open file", "Open folder"]) {
+      await expect(
+        sidebar.getByRole("button", { name: label, exact: true }),
+      ).toBeEnabled();
+    }
+    for (const label of ["Choose file", "Choose folder"]) {
       await expect(
         page.getByRole("button", { name: label, exact: true }),
       ).toHaveCount(0);
     }
     await expect(
       sidebar.getByText("INSPECT TARGET", { exact: true }),
-    ).toHaveCount(0);
+    ).toBeVisible();
     await expect(field).toHaveCount(0);
     await page.screenshot({
       path: `test-results/ports-controls${initialTarget === "/" ? "" : "-empty-target"}.png`,
@@ -2470,6 +2477,18 @@ for (const initialTarget of ["/", "/?empty-target"]) {
           sidebar.getByRole("button", { name: label, exact: true }),
         ).toBeVisible();
       }
+    }
+    for (const [label, folder] of [
+      ["Open file", false],
+      ["Open folder", true],
+    ] as const) {
+      await sidebar.getByRole("button", { name: /^Ports/ }).click();
+      await sidebar.getByRole("button", { name: label, exact: true }).click();
+      await expect(field).toBeVisible();
+      const calls = await page.evaluate(() => (window as any).__testCalls);
+      expect(
+        calls.filter(({ command }: any) => command === "choose").at(-1)?.args,
+      ).toEqual({ folder });
     }
   });
 }
@@ -2693,6 +2712,34 @@ test("Ports show the Docker stop action for a Windows host listener", async ({
   await expect(inspector).toHaveCount(0);
 });
 
+test("Docker preloads with a skeleton and retains rows during reopening", async ({
+  page,
+}) => {
+  await page.goto("/?holdDocker");
+  const docker = page.getByRole("button", { name: "Docker", exact: true });
+  const count = () =>
+    page.evaluate(
+      () =>
+        (window as any).__testCalls.filter(
+          ({ command }: any) => command === "docker_containers",
+        ).length,
+    );
+  await expect.poll(count).toBe(1);
+  await docker.click();
+  const skeleton = page.locator(".docker-skeleton");
+  await expect(skeleton).toBeVisible();
+  await page.evaluate(() => (window as any).__releaseDockerForTest());
+  const row = page.getByRole("row").filter({ hasText: "web-fixture" });
+  await expect(row).toBeVisible();
+  await expect(skeleton).toHaveCount(0);
+  await page.getByRole("button", { name: /^Recent targets/ }).click();
+  await docker.click();
+  await expect.poll(count).toBe(2);
+  await expect(row).toBeVisible();
+  await expect(skeleton).toHaveCount(0);
+  await page.evaluate(() => (window as any).__releaseDockerForTest());
+});
+
 test("Docker tab opens ports, manages containers, and previews cleanup", async ({
   page,
 }) => {
@@ -2791,6 +2838,19 @@ test("Docker tab scrolls and filters containers in a short window", async ({
   const last = list.getByRole("row").filter({ hasText: "worker-40" });
   await expect(last).toBeInViewport();
   const search = page.getByRole("searchbox", { name: "Search containers" });
+  await expect(
+    list.getByRole("columnheader", { name: "Published host ports" }),
+  ).toBeVisible();
+  await search.fill("5000");
+  await expect(list.getByRole("row")).toHaveCount(2);
+  await expect(list.getByText("web-fixture")).toBeVisible();
+  const status = page.getByRole("combobox", { name: "State", exact: true });
+  await status.selectOption("exited");
+  await expect(page.getByText("No matching containers.")).toBeVisible();
+  await search.clear();
+  await expect(list.getByRole("row")).toHaveCount(2);
+  await expect(list.getByText("old-fixture")).toBeVisible();
+  await status.selectOption("");
   await search.fill("worker-40");
   await expect(list.getByRole("row")).toHaveCount(2);
   await expect(last).toBeVisible();

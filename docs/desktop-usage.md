@@ -167,8 +167,9 @@ appear even when the native scan finds no matching socket or process. When a
 port identifies one container, choose **Stop container…** and confirm its name.
 This stops the whole container and affects all its published ports.
 
-File and folder picker controls are hidden in **Ports**. File and folder drops
-are ignored there; switch to **Processes** or **File usages** to inspect a path.
+Use **Open file** or **Open folder** in the sidebar to start a path inspection
+from **Ports**. To inspect a path by dropping it, switch to **Processes** or
+**File usages** first.
 
 Search `port:3000` for an exact port, `30` for any port containing 30, or
 combine terms: `port:3000 tcp`, `udp`, `ipv6`, `pid:1234`. **Target processes
@@ -181,8 +182,11 @@ the process's ports are gone. Clear the scope to see everything again.
 ## Docker
 
 Open **Docker** in the sidebar to list running and stopped containers on the
-local Engine. Search the list by name, image, ID, status, or host port.
-Expand a container to see its image, ID, published ports, and writable layer size.
+local Engine. Filter by state or search by name, image, ID, status, IP address,
+protocol, host port, or container port. **Published host ports** shows the
+mapping from each host address and port to the container port. Expand a
+container to see its image, ID, and the disk space used by changes in its
+writable layer.
 
 Click a published TCP port to open the host address and port over HTTP in
 your browser. Wildcard addresses open on the corresponding loopback address.

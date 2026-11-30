@@ -266,6 +266,7 @@ export function App() {
   const [backgroundScan, setBackgroundScan] = useState(false);
   const backgroundRevision = useRef(0);
   const [view, setView] = useState<View>("processes");
+  const dockerVisited = useRef(false);
   const [dockerRefresh, setDockerRefresh] = useState(0);
   const [dockerAvailable, setDockerAvailable] = useState(false);
   const checkDocker = useCallback(() => {
@@ -1338,6 +1339,11 @@ export function App() {
       scanRequestPending.current
     )
       return;
+    if (next === "docker" && view !== "docker") {
+      if (dockerVisited.current)
+        setDockerRefresh((generation) => generation + 1);
+      dockerVisited.current = true;
+    }
     setView(next);
     setScope(null);
     setSort("relevance");
@@ -1486,32 +1492,24 @@ export function App() {
             <span className="nav-label">{t("history.k_recent_targets")}</span>
             {shortcut("4")}
           </button>
-          {view !== "ports" && (
-            <>
-              <div className="sidebar-rule" />
-              <div className="nav-section">
-                {t("inspection.k_inspect_target")}
-              </div>
-              <button
-                title={t("inspection.k_open_file")}
-                disabled={scanUnavailable}
-                onClick={() => runScan(() => api.choose(false))}
-              >
-                <File size={16} />
-                <span className="nav-label">{t("inspection.k_open_file")}</span>
-              </button>
-              <button
-                title={t("inspection.k_open_folder")}
-                disabled={scanUnavailable}
-                onClick={() => runScan(() => api.choose(true))}
-              >
-                <FolderOpen size={17} />
-                <span className="nav-label">
-                  {t("inspection.k_open_folder")}
-                </span>
-              </button>
-            </>
-          )}
+          <div className="sidebar-rule" />
+          <div className="nav-section">{t("inspection.k_inspect_target")}</div>
+          <button
+            title={t("inspection.k_open_file")}
+            disabled={scanUnavailable}
+            onClick={() => runScan(() => api.choose(false))}
+          >
+            <File size={16} />
+            <span className="nav-label">{t("inspection.k_open_file")}</span>
+          </button>
+          <button
+            title={t("inspection.k_open_folder")}
+            disabled={scanUnavailable}
+            onClick={() => runScan(() => api.choose(true))}
+          >
+            <FolderOpen size={17} />
+            <span className="nav-label">{t("inspection.k_open_folder")}</span>
+          </button>
           <div className="sidebar-bottom">
             <p>
               {t("app.k_know_what_s_using")}
@@ -1586,6 +1584,20 @@ export function App() {
                 <X size={16} />
               </button>
             </div>
+          )}
+          {dockerAvailable && (
+            <DockerPanel
+              active={view === "docker"}
+              refreshGeneration={dockerRefresh}
+              onContainerChanged={() => {
+                if (
+                  status.revision &&
+                  statusRef.current.revision === status.revision &&
+                  !statusRef.current.scanning
+                )
+                  runScan(api.refresh, "ports", false, true);
+              }}
+            />
           )}
           {inspecting ? (
             <>
@@ -2182,19 +2194,7 @@ export function App() {
                 </>
               )}
             </>
-          ) : view === "docker" ? (
-            <DockerPanel
-              refreshGeneration={dockerRefresh}
-              onContainerChanged={() => {
-                if (
-                  status.revision &&
-                  statusRef.current.revision === status.revision &&
-                  !statusRef.current.scanning
-                )
-                  runScan(api.refresh, "ports", false, true);
-              }}
-            />
-          ) : view === "history" ? (
+          ) : view === "docker" ? null : view === "history" ? (
             <div className="content-page">
               <span className="eyebrow">{t("history.k_saved_history")}</span>
               <h1>{t("history.k_recent_targets")}</h1>

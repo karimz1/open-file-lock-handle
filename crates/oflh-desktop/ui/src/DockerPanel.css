@@ -4,7 +4,7 @@
   min-height: 0;
 }
 
-.docker-page > :not(.docker-table) {
+.docker-page > :not(.docker-table, .docker-skeleton) {
   flex-shrink: 0;
 }
 
@@ -104,4 +104,79 @@
 .docker-port {
   text-align: left;
   color: var(--accent);
+}
+
+.docker-page[hidden] {
+  display: none;
+}
+
+.docker-page .recent-toolbar {
+  margin-top: 0;
+}
+
+.docker-page select {
+  min-height: 2.6rem;
+  padding: 0.4rem 0.65rem;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: var(--panel);
+  color: var(--text);
+}
+
+.docker-skeleton {
+  min-height: 0;
+  background: var(--panel);
+}
+
+.docker-skeleton-row {
+  display: grid;
+  grid-template-columns: 2fr 1fr 2fr 1fr;
+  align-items: center;
+  gap: 1rem;
+  min-height: 2.75rem;
+  padding: 0.65rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.docker-skeleton-row:first-of-type {
+  background: var(--sidebar);
+}
+
+.docker-skeleton-row:last-child {
+  border-bottom: 0;
+}
+
+.docker-skeleton-row span {
+  width: 65%;
+  height: 0.75rem;
+  border-radius: 1rem;
+  background: var(--muted);
+  filter: blur(2px);
+  opacity: 0.25;
+}
+
+.docker-skeleton-row span:last-child {
+  justify-self: end;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .docker-skeleton-row span {
+    animation: docker-skeleton-pulse 1.4s ease-in-out infinite alternate;
+  }
+
+  .docker-table {
+    animation: docker-table-appear 160ms ease-out;
+  }
+}
+
+@keyframes docker-skeleton-pulse {
+  to {
+    opacity: 0.45;
+  }
+}
+
+@keyframes docker-table-appear {
+  from {
+    opacity: 0;
+  }
 }
