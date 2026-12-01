@@ -376,6 +376,37 @@ jobs:
             sleep $((attempt * 10))
           done
           exit 1
+      - name: Verify the app in the macOS disk image
+        if: matrix.os == 'darwin'
+        run: |
+          images=(target/release/bundle/dmg/*.dmg)
+          test "${#images[@]}" -eq 1
+          test -f "${images[0]}"
+          mount_dir=$(mktemp -d)
+          hdiutil attach "${images[0]}" -readonly -nobrowse -mountpoint "$mount_dir"
+          trap 'hdiutil detach "$mount_dir"' EXIT
+          app_contents="$mount_dir/OFLH Desktop.app/Contents"
+          /usr/libexec/PlistBuddy -c 'Print :LSMinimumSystemVersion' "$app_contents/Info.plist"
+          executable="$app_contents/MacOS/oflh-desktop"
+          xcrun vtool -show-build "$executable"
+          otool -L "$executable"
+          test "$("$executable" --version | head -n 1)" = "oflh-desktop $OFLH_VERSION"
+          python - "$executable" <<'PY'
+          import subprocess
+          import sys
+
+          with subprocess.Popen([sys.argv[1]]) as app:
+              try:
+                  status = app.wait(timeout=15)
+              except subprocess.TimeoutExpired:
+                  app.terminate()
+                  try:
+                      app.wait(timeout=5)
+                  except subprocess.TimeoutExpired:
+                      app.kill()
+              else:
+                  raise SystemExit(f"Application from DMG exited during startup with status {status}")
+          PY
       - name: Validate the built application's native icon
         env:
           ICON_SMOKE_OS: ${{ matrix.os }}
