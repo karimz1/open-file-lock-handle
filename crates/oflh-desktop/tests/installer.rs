@@ -442,6 +442,15 @@ fn webview_install_mode_embeds_the_bootstrapper() {
 }
 
 #[test]
+fn webview2_installation_is_available_during_updates() {
+    let template = include_str!("../windows/installer.nsi");
+    let (_, after_section_start) = template.split_once("Section WebView2").unwrap();
+    let (section, _) = after_section_start.split_once("SectionEnd").unwrap();
+    assert!(section.contains("ExecWait \"$6 ${WEBVIEW2INSTALLERARGS} /install\" $1"));
+    assert!(!section.contains("$UpdateMode"));
+}
+
+#[test]
 fn webview2_failure_offers_the_microsoft_download_page() {
     const DOWNLOAD_PAGE: &str = "https://developer.microsoft.com/microsoft-edge/webview2/";
     assert!(HOOKS.contains(&format!(
