@@ -21,10 +21,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {os: linux, arch: amd64, label: 'Linux x86-64', runner: ubuntu-24.04}
-          - {os: linux, arch: arm64, label: 'Linux ARM64', runner: ubuntu-24.04-arm}
-          - {os: darwin, arch: amd64, label: 'macOS Intel', runner: macos-15-intel}
-          - {os: darwin, arch: arm64, label: 'macOS Apple Silicon', runner: macos-15}
+          - {os: linux, arch: amd64, label: 'Linux x86-64', runner: ubuntu-26.04}
+          - {os: linux, arch: arm64, label: 'Linux ARM64', runner: ubuntu-26.04-arm}
+          - {os: darwin, arch: amd64, label: 'macOS Intel', runner: macos-26-intel}
+          - {os: darwin, arch: arm64, label: 'macOS Apple Silicon', runner: macos-26}
           - {os: windows, arch: amd64, label: 'Windows x86-64', runner: windows-2025}
           - {os: windows, arch: arm64, label: 'Windows ARM64', runner: windows-11-arm}
     defaults:
@@ -79,7 +79,7 @@ jobs:
     if: >-
       ${{ github.event_name == 'push' ||
           (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository) }}
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 10
     permissions:
       actions: write
@@ -107,7 +107,7 @@ jobs:
     name: GUI E2E result
     if: always()
     needs: [gui-e2e, prune-older-screenshots]
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v7

@@ -23,7 +23,7 @@ permissions:
 jobs:
   updater:
     name: Updater metadata
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v7
@@ -55,7 +55,7 @@ jobs:
         run: node --test .github/scripts/require-success.test.mjs
   lockfile:
     name: Cargo lockfile
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@v7
       - name: Install pinned Rust toolchain
@@ -71,10 +71,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {os: linux, arch: amd64, label: 'Linux x86-64 (linux/amd64)', runner: ubuntu-24.04}
-          - {os: linux, arch: arm64, label: 'Linux ARM64 (linux/arm64)', runner: ubuntu-24.04-arm}
-          - {os: darwin, arch: amd64, label: 'macOS Intel (darwin/amd64)', runner: macos-15-intel}
-          - {os: darwin, arch: arm64, label: 'macOS Apple Silicon (darwin/arm64)', runner: macos-15}
+          - {os: linux, arch: amd64, label: 'Linux x86-64 (linux/amd64)', runner: ubuntu-26.04}
+          - {os: linux, arch: arm64, label: 'Linux ARM64 (linux/arm64)', runner: ubuntu-26.04-arm}
+          - {os: darwin, arch: amd64, label: 'macOS Intel (darwin/amd64)', runner: macos-26-intel}
+          - {os: darwin, arch: arm64, label: 'macOS Apple Silicon (darwin/arm64)', runner: macos-26-arm}
           - {os: windows, arch: amd64, label: 'Windows x86-64 (windows/amd64)', runner: windows-2025}
           - {os: windows, arch: arm64, label: 'Windows ARM64 (windows/arm64)', runner: windows-11-arm}
     defaults:
@@ -198,7 +198,7 @@ jobs:
   inspection-summary:
     name: Compare six native inspection profiles
     needs: test
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
@@ -222,7 +222,7 @@ jobs:
     name: CI result
     if: always()
     needs: [updater, lockfile, test, inspection-summary]
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v7

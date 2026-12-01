@@ -15,7 +15,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   validate:
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@v7
       - name: Require website publishing credential
@@ -60,7 +60,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        runner: [ubuntu-24.04, macos-15]
+        runner: [ubuntu-24.04, macos-26]
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 15
     steps:
@@ -87,7 +87,7 @@ jobs:
           HOMEBREW_NO_AUTO_UPDATE=1 brew test karimz1/open-file-lock-handle-ci/oflh
   draft:
     needs: [test, homebrew, desktop]
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     concurrency:
       group: updater-website-publish
       cancel-in-progress: false
@@ -165,7 +165,7 @@ jobs:
     name: Release result
     if: always()
     needs: [validate, test, desktop, homebrew, draft]
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v7
