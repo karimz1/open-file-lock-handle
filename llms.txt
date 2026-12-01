@@ -32,7 +32,10 @@ Key facts:
 
 ## Featured & listed on
 
+The [README's coverage and listings section](https://github.com/karimz1/open-file-lock-handle/blob/main/README.md#acknowledgments) collects these reviews and software listings for OFLH.
+
 - [WinFuture editorial coverage (German)](https://winfuture.de/download/product/4227/): an introduction to OFLH's desktop app, file inspection, and port lookup
+- [CHIP editorial download page (German)](https://www.chip.de/download/system-tuning/oflh-open-file-lock-handle_83779584-8758-4ee0-9851-c882f92d6d18.html): a review and download listing for OFLH Desktop
 - [AlternativeTo software listing](https://alternativeto.net/software/oflh-open-file-lock-handle/about/): OFLH's entry in the software directory
 - [pfpbase software listing](https://pfpbase.com/developer-tools/open-file-lock-handle/): OFLH's entry among pfpbase developer tools
 

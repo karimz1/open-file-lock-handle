@@ -37,6 +37,8 @@ It is free and open source, and runs on Windows, macOS, and Linux (x86-64 and AR
 Thank you to the WinFuture editorial team for featuring OFLH.
 [Read the article (German)](https://winfuture.de/download/product/4227/).
 
+CHIP also reviewed OFLH Desktop in its download section. [Read the CHIP review (German)](https://www.chip.de/download/system-tuning/oflh-open-file-lock-handle_83779584-8758-4ee0-9851-c882f92d6d18.html).
+
 You can also find OFLH's software listing on
 [AlternativeTo](https://alternativeto.net/software/oflh-open-file-lock-handle/about/)
 and
