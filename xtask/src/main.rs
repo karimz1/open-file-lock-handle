@@ -226,7 +226,7 @@ fn run() -> Result<()> {
     let mut args = std::env::args().skip(1);
     let action = args
         .next()
-        .ok_or("usage: cargo xtask check|build-installer|validate|package|assemble --version TAG [options]")?;
+        .ok_or("usage: cargo xtask check|build-installer|package-portable|validate|package|assemble [options]")?;
     if action == "check" {
         if args.next().is_some() {
             return Err("check takes no options".into());
@@ -279,6 +279,12 @@ fn run() -> Result<()> {
     if action == "inspection-summary" {
         return inspection::write_summary(
             Path::new(required("--input")?),
+            Path::new(required("--output")?),
+        );
+    }
+    if action == "package-portable" {
+        return desktop::windows_portable_archive(
+            Path::new(required("--binary")?),
             Path::new(required("--output")?),
         );
     }

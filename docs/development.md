@@ -71,7 +71,19 @@ scripts/build-dev.sh --skip-npm-ci  # reuse an existing node_modules
 powershell -ExecutionPolicy Bypass -File scripts\build-dev.ps1
 powershell -ExecutionPolicy Bypass -File scripts\build-dev.ps1 -Run
 powershell -ExecutionPolicy Bypass -File scripts\build-dev.ps1 -SkipNpmCi
+powershell -ExecutionPolicy Bypass -File scripts\build-dev.ps1 -Installer
+powershell -ExecutionPolicy Bypass -File scripts\build-dev.ps1 -Portable
+powershell -ExecutionPolicy Bypass -File scripts\build-dev.ps1 -Installer -Portable -Version 1.0.0-rc.1
 ```
+
+On Windows, `-Installer` creates the NSIS setup executable under
+`target/release/bundle/nsis/`. `-Portable` creates
+`target/release/bundle/portable/oflh-desktop-portable.zip` with the release
+archive layout. You can combine the switches to package the same executable
+both ways. `-Version` sets the version in the app and installer for local RC
+testing. The installer build also produces signed updater artifacts when
+`TAURI_SIGNING_PRIVATE_KEY` is configured. `-Run` starts the built desktop
+executable after the requested packaging completes.
 
 The same steps, if you prefer to run them yourself:
 

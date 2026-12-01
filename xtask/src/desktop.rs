@@ -170,7 +170,12 @@ fn zip_entry(
     Ok(())
 }
 
-fn windows_portable_archive(binary: &Path, destination: &Path) -> Result<()> {
+/// Package an existing Windows desktop executable in the release portable layout.
+pub(super) fn windows_portable_archive(binary: &Path, destination: &Path) -> Result<()> {
+    let executable = fs::read(binary)?;
+    if executable.is_empty() {
+        return Err("empty desktop executable".into());
+    }
     let file = fs::OpenOptions::new()
         .write(true)
         .create_new(true)
@@ -184,7 +189,7 @@ fn windows_portable_archive(binary: &Path, destination: &Path) -> Result<()> {
     zip_entry(
         &mut zip,
         "oflh-desktop/oflh-desktop.exe",
-        &fs::read(binary)?,
+        &executable,
         0o755,
     )?;
     zip_entry(&mut zip, "oflh-desktop/portable", b"", 0o644)?;
@@ -459,8 +464,12 @@ mod tests {
         let _ = fs::remove_dir_all(&root);
         fs::create_dir_all(&root).unwrap();
         let binary = root.join("binary");
-        fs::write(&binary, b"exact tested portable executable").unwrap();
         let archive = root.join("app.zip");
+        assert!(windows_portable_archive(&binary, &archive).is_err());
+        fs::write(&binary, b"").unwrap();
+        assert!(windows_portable_archive(&binary, &archive).is_err());
+        assert!(!archive.exists());
+        fs::write(&binary, b"exact tested portable executable").unwrap();
         windows_portable_archive(&binary, &archive).unwrap();
         let second = root.join("second.zip");
         windows_portable_archive(&binary, &second).unwrap();

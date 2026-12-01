@@ -1,11 +1,14 @@
-# Build the desktop app from a local checkout without packaging an installer.
+# Build the desktop app and optionally package it for Windows.
 # Usage (works under the default Windows execution policy):
-#   powershell -ExecutionPolicy Bypass -File scripts\build-dev.ps1 [-SkipNpmCi] [-Run]
+#   powershell -ExecutionPolicy Bypass -File scripts\build-dev.ps1 [-Installer] [-Portable] [-Version 1.0.0-rc.1] [-SkipNpmCi] [-Run]
 # Also runs in pwsh.
 [CmdletBinding()]
 param(
     [switch] $Run,
-    [switch] $SkipNpmCi
+    [switch] $SkipNpmCi,
+    [switch] $Installer,
+    [switch] $Portable,
+    [string] $Version
 )
 
 $ErrorActionPreference = 'Stop'
@@ -33,7 +36,7 @@ function Invoke-Checked {
 }
 
 Test-RequiredCommand node
-Test-RequiredCommand npm
+Test-RequiredCommand npm.cmd
 Test-RequiredCommand cargo
 
 $commit = $env:OFLH_BUILD_COMMIT
@@ -56,20 +59,84 @@ if ($commit) {
 
 $ui = Join-Path $Root 'crates/oflh-desktop/ui'
 if (-not $SkipNpmCi) {
-    Invoke-Checked { npm --prefix $ui ci } "npm ci failed"
+    Invoke-Checked { npm.cmd --prefix $ui ci } "npm ci failed"
 } elseif (-not (Test-Path (Join-Path $ui 'node_modules'))) {
     throw "node_modules is missing; run without -SkipNpmCi"
 }
 
-Invoke-Checked {
-    npm --prefix $ui run tauri -- build --no-bundle -- --locked
-} "desktop build failed"
-
-$exe = Join-Path $Root 'target/release/oflh-desktop.exe'
-if (-not (Test-Path $exe)) {
-    throw "expected $exe after a successful build"
+$target = Join-Path $Root 'target'
+$originalTargetDir = $env:CARGO_TARGET_DIR
+if ($originalTargetDir) {
+    $target = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($originalTargetDir)
 }
-Write-Host "built $exe"
+$release = Join-Path $target 'release'
+$exe = Join-Path $release 'oflh-desktop.exe'
+$config = $null
+$configArgs = @()
+$originalVersion = $env:OFLH_VERSION
+$buildVersion = if ($Version) { $Version -creplace '^v', '' } else { $originalVersion }
+try {
+    if ($originalTargetDir) {
+        $env:CARGO_TARGET_DIR = $target
+    }
+    if ($Installer -or $buildVersion) {
+        New-Item -ItemType Directory -Force -Path $target | Out-Null
+        $config = Join-Path $target ("build-dev-" + [guid]::NewGuid() + ".tauri.json")
+        $overrides = @{}
+        if ($buildVersion) {
+            $env:OFLH_VERSION = $buildVersion
+            $overrides.version = $buildVersion
+        }
+        if ($Installer -and -not $env:TAURI_SIGNING_PRIVATE_KEY) {
+            $overrides.bundle = @{ createUpdaterArtifacts = $false }
+        }
+        [IO.File]::WriteAllText($config, ($overrides | ConvertTo-Json -Compress))
+        $configArgs = @('--config', $config)
+    }
+
+    Invoke-Checked {
+        npm.cmd --prefix $ui run tauri -- build --no-bundle @configArgs -- --locked
+    } "desktop build failed"
+    if (-not (Test-Path -LiteralPath $exe -PathType Leaf)) {
+        throw "expected $exe after a successful build"
+    }
+    if ($buildVersion) {
+        $reportedVersion = & $exe --version | Select-Object -First 1
+        if ($LASTEXITCODE -ne 0 -or $reportedVersion -cne "oflh-desktop $buildVersion") {
+            throw "expected oflh-desktop $buildVersion; found $reportedVersion"
+        }
+    }
+    Write-Host "built $exe"
+
+    if ($Installer) {
+        Invoke-Checked {
+            npm.cmd --prefix $ui run tauri -- bundle --bundles nsis --no-binary-patching @configArgs
+        } "NSIS packaging failed"
+    }
+    if ($Portable) {
+        $portableDir = Join-Path $release 'bundle/portable'
+        New-Item -ItemType Directory -Force -Path $portableDir | Out-Null
+        $archive = Join-Path $portableDir 'oflh-desktop-portable.zip'
+        $stagedArchive = Join-Path $portableDir ("portable-" + [guid]::NewGuid() + ".zip")
+        try {
+            Invoke-Checked {
+                cargo xtask package-portable --binary $exe --output $stagedArchive
+            } "portable packaging failed"
+            Move-Item -LiteralPath $stagedArchive -Destination $archive -Force
+        } finally {
+            if (Test-Path -LiteralPath $stagedArchive) {
+                Remove-Item -LiteralPath $stagedArchive
+            }
+        }
+        Write-Host "built $archive"
+    }
+} finally {
+    $env:CARGO_TARGET_DIR = $originalTargetDir
+    $env:OFLH_VERSION = $originalVersion
+    if ($config -and (Test-Path -LiteralPath $config)) {
+        Remove-Item -LiteralPath $config
+    }
+}
 if ($Run) {
     & $exe
     if ($null -ne $LASTEXITCODE -and $LASTEXITCODE -ne 0) {
