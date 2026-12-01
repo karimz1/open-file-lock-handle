@@ -59,13 +59,9 @@ if ($commit) {
 }
 
 $ui = Join-Path $Root 'crates/oflh-desktop/ui'
-if (-not $SkipNpmCi) {
-    Invoke-Checked { npm --prefix $ui ci } "npm ci failed"
-} elseif (-not (Test-Path (Join-Path $ui 'node_modules'))) {
-    throw "node_modules is missing; run without -SkipNpmCi"
-}
-
 $target = Join-Path $Root 'target'
+$lockPath = Join-Path $target 'build-dev.lock'
+New-Item -ItemType Directory -Force -Path $target | Out-Null
 $originalTargetDir = $env:CARGO_TARGET_DIR
 if ($originalTargetDir) {
     $target = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($originalTargetDir)
@@ -76,7 +72,23 @@ $config = $null
 $configArgs = @()
 $originalVersion = $env:OFLH_VERSION
 $buildVersion = if ($Version) { $Version -creplace '^v', '' } else { $originalVersion }
+
+# The frontend dependencies are shared even when builds use different Cargo target directories.
 try {
+    $buildLock = [IO.File]::Open($lockPath, [IO.FileMode]::OpenOrCreate, [IO.FileAccess]::Write, [IO.FileShare]::None)
+} catch [IO.IOException] {
+    if (($_.Exception.HResult -band 0xffff) -in 32, 33) {
+        throw "Another build-dev.ps1 build is running in this checkout. Wait for it to finish before retrying."
+    }
+    throw
+}
+try {
+    if (-not $SkipNpmCi) {
+        Invoke-Checked { npm --prefix $ui ci } "npm ci failed"
+    } elseif (-not (Test-Path (Join-Path $ui 'node_modules'))) {
+        throw "node_modules is missing; run without -SkipNpmCi"
+    }
+
     if ($originalTargetDir) {
         $env:CARGO_TARGET_DIR = $target
     }
@@ -102,7 +114,9 @@ try {
         throw "expected $exe after a successful build"
     }
     if ($buildVersion) {
-        $reportedVersion = & $exe --version | Select-Object -First 1
+        # Drain stdout so Windows PowerShell waits for the GUI executable to exit.
+        $versionOutput = @(& $exe --version | Out-String -Stream)
+        $reportedVersion = if ($versionOutput.Count) { $versionOutput[0] } else { '' }
         if ($LASTEXITCODE -ne 0 -or $reportedVersion -cne "oflh-desktop $buildVersion") {
             throw "expected oflh-desktop $buildVersion; found $reportedVersion"
         }
@@ -132,6 +146,7 @@ try {
         Write-Host "built $archive"
     }
 } finally {
+    $buildLock.Dispose()
     $env:CARGO_TARGET_DIR = $originalTargetDir
     $env:OFLH_VERSION = $originalVersion
     if ($config -and (Test-Path -LiteralPath $config)) {
