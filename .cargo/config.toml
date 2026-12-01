@@ -1,2 +1,6 @@
 [alias]
 xtask = "run --package xtask --"
+
+# Windows binaries must start without the Visual C++ Redistributable.
+[target.'cfg(all(windows, target_env = "msvc"))']
+rustflags = ["-C", "target-feature=+crt-static"]
