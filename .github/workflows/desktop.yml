@@ -274,6 +274,18 @@ jobs:
       - name: Build desktop release executable
         run: npm run tauri -- build --config "$RUNNER_TEMP/desktop-version.json" --no-bundle -- --locked
         working-directory: crates/oflh-desktop/ui
+      - name: Check Windows executable for Visual C++ runtime DLL imports
+        if: matrix.os == 'windows'
+        shell: pwsh
+        run: |
+          rustup component add llvm-tools
+          if ($LASTEXITCODE -ne 0) { throw 'Failed to install LLVM tools' }
+          $hostTriple = (rustc -vV | Select-String '^host: ').Line.Substring(6)
+          $objdump = Join-Path (rustc --print sysroot) "lib/rustlib/$hostTriple/bin/llvm-objdump.exe"
+          $imports = & $objdump -p target/release/oflh-desktop.exe
+          if ($LASTEXITCODE -ne 0) { throw 'Failed to read desktop executable imports' }
+          $runtimeDlls = $imports | Select-String '\b(?:vcruntime|msvcp|msvcr|concrt)\d[\w]*\.dll\b'
+          if ($runtimeDlls) { throw "Desktop executable requires Visual C++ runtime DLLs: $runtimeDlls" }
       - name: Verify built desktop version
         run: test "$(./target/release/oflh-desktop${{ matrix.os == 'windows' && '.exe' || '' }} --version | head -n 1)" = "oflh-desktop $OFLH_VERSION"
       - name: Test packaged administrator helper on the native target
