@@ -695,15 +695,22 @@ jobs:
           DEBIAN_FRONTEND: noninteractive
         run: |
           apt-get update
-          apt-get install -y xvfb xauth
-          apt-get install -y ./package/*.deb
+          apt-get install -y --no-install-recommends xvfb xauth
+          apt-get install -y --no-install-recommends ./package/*.deb
           dpkg-query --show oflh-desktop
       - name: Install RPM package
         if: matrix.format == 'RPM'
         run: |
-          dnf install -y xorg-x11-server-Xvfb xorg-x11-xauth
-          dnf install -y ./package/*.rpm
+          dnf install -y --setopt=install_weak_deps=False xorg-x11-server-Xvfb xorg-x11-xauth
+          dnf install -y --setopt=install_weak_deps=False ./package/*.rpm
           rpm --query oflh-desktop
+      - name: Check installed app for missing shared libraries
+        run: |
+          executable=$(command -v oflh-desktop)
+          ldd "$executable" | tee installed-dependencies.txt
+          if grep -Fq 'not found' installed-dependencies.txt; then
+            exit 1
+          fi
       - name: Verify installed app and desktop icon
         run: |
           oflh-desktop --version
