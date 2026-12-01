@@ -29,6 +29,7 @@ It is free and open source, and runs on Windows, macOS, and Linux (x86-64 and AR
 ### Featured & Listed on
 
 [![Featured on WinFuture](https://img.shields.io/badge/Featured_on-WinFuture-1769aa)](https://winfuture.de/download/product/4227/)
+[![Featured on CHIP](https://img.shields.io/badge/Featured_on-CHIP-e52329)](https://www.chip.de/download/system-tuning/oflh-open-file-lock-handle_83779584-8758-4ee0-9851-c882f92d6d18.html)
 [![Listed on AlternativeTo](https://img.shields.io/badge/Listed_on-AlternativeTo-087e8b)](https://alternativeto.net/software/oflh-open-file-lock-handle/about/)
 [![Listed on pfpbase](https://img.shields.io/badge/Listed_on-pfpbase-059669)](https://pfpbase.com/developer-tools/open-file-lock-handle/)
 
