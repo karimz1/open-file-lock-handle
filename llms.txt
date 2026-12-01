@@ -13,12 +13,14 @@ Key facts:
 - "Open" is not "locked": lock evidence is reported separately (Linux flock/POSIX/OFD locks, macOS F_GETLK conflicts, Windows sharing violations with the owner marked unverified).
 - Process actions verify PID plus start time before signaling and never inject into another process to close its handles. The only file close is for a file opened over an SMB share on Windows: the server ends that remote open through the Windows file-server API (like "Open Files" in Computer Management), and the remote client may lose unsaved changes.
 - Ports: local TCP listeners and bound UDP sockets only, read from OS socket tables without running lsof, ss, or netstat.
+- OFLH Desktop also identifies published ports from an accessible local Docker Engine. The Docker panel lists running and stopped containers, shows host-to-container port mappings, opens published TCP ports over HTTP, and supports starting and stopping containers and previewing cleanup of stopped containers.
 
 ## Docs
 
 - [README](https://github.com/karimz1/open-file-lock-handle/blob/main/README.md): what it does, install, quick start, limitations, FAQ
 - [Terminal guide](https://github.com/karimz1/open-file-lock-handle/blob/main/docs/terminal-usage.md): options, search syntax, ports, process actions, keyboard reference
 - [Desktop guide](https://github.com/karimz1/open-file-lock-handle/blob/main/docs/desktop-usage.md): inspecting, filters, ports, actions, shortcuts, updates
+- [Docker panel](https://github.com/karimz1/open-file-lock-handle/blob/main/docs/desktop-usage.md#docker): container search, published ports, start and stop, and cleanup
 - [Platform support](https://github.com/karimz1/open-file-lock-handle/blob/main/docs/platform-support.md): how each OS backend finds files, locks, and ports, and what it can miss
 
 ## Development

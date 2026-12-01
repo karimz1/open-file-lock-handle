@@ -8,6 +8,7 @@ downloads, see the [README](../README.md#desktop-install).
 - [Follow the parent process tree](#follow-the-parent-process-tree)
 - [Search and filters](#search-and-filters)
 - [Ports](#ports)
+- [Docker](#docker)
 - [Selection and copying](#selection-and-copying)
 - [Process actions](#process-actions)
 - [Refresh and long scans](#keyboard-and-refresh)
@@ -193,9 +194,11 @@ your browser. Wildcard addresses open on the corresponding loopback address.
 Use **Refresh** in the top bar or press **F5** to reload the container list.
 The sidebar shows **Docker** when the local Engine responds.
 
-You can start existing containers or stop them gracefully. **Remove stopped
-containers** previews the current count and writable layer size before
-confirmation, then reports the space Docker reclaimed. The estimate covers
+You can start existing containers or stop them gracefully. The confirmation
+dialog shows the container name. Stopping a container affects all of its
+published ports. **Remove stopped containers** previews the current count and
+writable layer size before confirmation, then reports the space Docker
+reclaimed. The estimate covers
 writable layers. This action deletes stopped containers and their writable
 changes, and keeps images, volumes, and build cache.
 
