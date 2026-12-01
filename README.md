@@ -106,6 +106,8 @@ On shared Windows and Linux machines, oflh 0.9 shows who owns a process and whic
 
 The **Ports** view lists local TCP listeners and bound UDP sockets with the process that owns each one. Search `port:3000` for one port, or combine terms such as `tcp`, `udp`, or `pid:1234`. It shows local bindings only, not established connections or whether a port is reachable from outside.
 
+When OFLH Desktop can reach the local Docker Engine, **Ports** shows which container publishes a host port. Open **Docker** in the sidebar to search running and stopped containers, inspect their port mappings, open published TCP ports in your browser, or start and stop containers. You can also preview cleanup of stopped containers before confirming. See the [Docker panel guide](docs/desktop-usage.md#docker).
+
 The [desktop guide](docs/desktop-usage.md) covers every view, filter, and shortcut.
 
 ## Why oflh
