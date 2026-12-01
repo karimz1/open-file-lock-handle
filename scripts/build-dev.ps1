@@ -36,8 +36,9 @@ function Invoke-Checked {
 }
 
 Test-RequiredCommand node
-Test-RequiredCommand npm.cmd
+Test-RequiredCommand npm
 Test-RequiredCommand cargo
+Invoke-Checked { node --version | Out-Null } "Node.js is not active. If you use nvm, select an installed version with nvm use <version>"
 
 $commit = $env:OFLH_BUILD_COMMIT
 if (-not $commit -and (Get-Command git -ErrorAction SilentlyContinue)) {
@@ -59,7 +60,7 @@ if ($commit) {
 
 $ui = Join-Path $Root 'crates/oflh-desktop/ui'
 if (-not $SkipNpmCi) {
-    Invoke-Checked { npm.cmd --prefix $ui ci } "npm ci failed"
+    Invoke-Checked { npm --prefix $ui ci } "npm ci failed"
 } elseif (-not (Test-Path (Join-Path $ui 'node_modules'))) {
     throw "node_modules is missing; run without -SkipNpmCi"
 }
@@ -95,7 +96,7 @@ try {
     }
 
     Invoke-Checked {
-        npm.cmd --prefix $ui run tauri -- build --no-bundle @configArgs -- --locked
+        npm --prefix $ui run tauri -- build --no-bundle @configArgs -- --locked
     } "desktop build failed"
     if (-not (Test-Path -LiteralPath $exe -PathType Leaf)) {
         throw "expected $exe after a successful build"
@@ -110,7 +111,7 @@ try {
 
     if ($Installer) {
         Invoke-Checked {
-            npm.cmd --prefix $ui run tauri -- bundle --bundles nsis --no-binary-patching @configArgs
+            npm --prefix $ui run tauri -- bundle --bundles nsis --no-binary-patching @configArgs
         } "NSIS packaging failed"
     }
     if ($Portable) {
