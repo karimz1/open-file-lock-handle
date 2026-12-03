@@ -6,7 +6,6 @@ use oflh_core::{
 };
 use std::{
     cmp::Ordering,
-    collections::{BTreeMap, BTreeSet},
     path::{Path, PathBuf},
     sync::{Arc, Mutex},
 };
@@ -51,8 +50,7 @@ pub struct Dataset {
     pub snapshot: Snapshot,
     indices: Vec<ProcessIndex>,
     port_indices: Vec<Vec<oflh_core::ports::PortIndex>>,
-    docker_ports: BTreeMap<oflh_core::Port, Vec<DockerPortView>>,
-    docker_only: BTreeSet<oflh_core::Port>,
+    docker_ports: oflh_platform::docker_ports::DockerPorts,
     identities: std::collections::HashMap<String, usize>,
     query_cache: Mutex<Option<CachedQuery>>,
     counts: (usize, usize, usize),
@@ -60,26 +58,15 @@ pub struct Dataset {
 impl Dataset {
     /// Build an immutable snapshot and its reusable indices.
     pub fn new(revision: u32, snapshot: Snapshot) -> Self {
-        Self::with_docker_ports(revision, snapshot, BTreeMap::new())
+        Self::with_docker_ports(revision, snapshot, Default::default())
     }
 
     pub(crate) fn with_docker_ports(
         revision: u32,
         mut snapshot: Snapshot,
-        docker_ports: BTreeMap<oflh_core::Port, Vec<DockerPortView>>,
+        mut docker_ports: oflh_platform::docker_ports::DockerPorts,
     ) -> Self {
-        let mut docker_only: BTreeSet<_> = docker_ports.keys().cloned().collect();
-        for port in snapshot.processes.iter().flat_map(|process| &process.ports) {
-            docker_only.remove(port);
-        }
-        if !docker_only.is_empty() {
-            snapshot.processes.push(Process {
-                name: "Docker".into(),
-                ports: docker_only.iter().cloned().collect(),
-                ..Process::default()
-            });
-            snapshot.normalize();
-        }
+        docker_ports.attach_missing(&mut snapshot);
         let indices = snapshot.processes.iter().map(ProcessIndex::new).collect();
         let identities = snapshot
             .processes
@@ -96,12 +83,11 @@ impl Dataset {
                     .iter()
                     .map(|port| {
                         let index = oflh_core::ports::PortIndex::new(process, port);
-                        match docker_ports.get(port) {
-                            Some(publications) => index.with_labels(
-                                std::iter::once("Docker")
-                                    .chain(publications.iter().map(|item| item.name.as_str())),
-                            ),
-                            None => index,
+                        let labels = docker_ports.search_labels(port);
+                        if labels.is_empty() {
+                            index
+                        } else {
+                            index.with_labels(labels)
                         }
                     })
                     .collect()
@@ -129,7 +115,6 @@ impl Dataset {
             counts,
             port_indices,
             docker_ports,
-            docker_only,
             identities,
             revision,
             snapshot,
@@ -504,7 +489,7 @@ impl Dataset {
         let port = &self.snapshot.processes[process_index].ports[port_index];
         let endpoint = std::net::SocketAddr::new(port.address, port.number).to_string();
         row.key = format!("{}/{}-{endpoint}", row.process_key, port.protocol.label());
-        let docker_only = self.docker_only.contains(port);
+        let docker_only = self.docker_ports.is_docker_only(port);
         if docker_only {
             row.name = "Docker".into();
         }
@@ -519,9 +504,9 @@ impl Dataset {
             number: port.number,
             endpoint,
             reference: self.path_ref(process_index, &format!("port-{port_index}")),
-            docker: self.docker_ports.get(port).cloned().unwrap_or_default(),
+            docker: self.docker_ports.publications(port).to_vec(),
             docker_only,
-            can_stop_docker: self.docker_stop_target(port).is_some(),
+            can_stop_docker: self.docker_ports.stop_target(port).is_some(),
         });
         row
     }
@@ -529,15 +514,12 @@ impl Dataset {
         &self,
         port: &oflh_core::Port,
     ) -> Option<&oflh_platform::docker::PublishedPort> {
-        let [publication] = self.docker_ports.get(port)?.as_slice() else {
-            return None;
-        };
-        publication.binding.as_ref()
+        self.docker_ports.stop_target(port)
     }
 
     pub(crate) fn wait_port(&self, reference: &str) -> Result<u16, Failure> {
         let port = self.port(reference)?;
-        if self.docker_only.contains(port) {
+        if self.docker_ports.is_docker_only(port) {
             return Err(Failure::invalid(
                 "Waiting for Docker port publications is unavailable",
             ));
@@ -1494,18 +1476,16 @@ mod port_tests {
             number: 3001,
             ..native.clone()
         };
-        let publication = DockerPortView {
-            name: "imgcompress".into(),
-            container_port: 5000,
-            binding: None,
-        };
+        let publication = DockerPortView::display_only("imgcompress", 5000);
         let dataset = Dataset::with_docker_ports(
             4,
             existing.snapshot,
-            BTreeMap::from([
-                (native, vec![publication.clone()]),
-                (published, vec![publication.clone()]),
-            ]),
+            oflh_platform::docker_ports::DockerPorts::from_publications(
+                std::collections::BTreeMap::from([
+                    (native, vec![publication.clone()]),
+                    (published, vec![publication.clone()]),
+                ]),
+            ),
         );
         let request = TableQuery {
             ports: true,

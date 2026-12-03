@@ -1,0 +1,32 @@
+  oflh   1 Processes  2 Locked files  3 Ports  4 Docker                                                                               test
+  /build  ·  MANUAL · r refresh
+  Navigation · / search · Tab/→ tree
+  ╭──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+  │/ Search port, process, address…                                                                                                      │
+  ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+  4 bindings · ALL PORTS · s scope
+    PORT   PROTO PID      PROCESS                       ADDRESS         STATE   THIS PATH    Docker · imgcompress
+    3001   TCP   —        Docker · imgcompress          0.0.0.0                 —            ─────────────────────────────────────────────
+    4000   TCP   —        Docker · web, api             0.0.0.0                 —            CPU —   RAM —
+    8080   TCP   42       dotnet · Docker · imgcompress 127.0.0.1       LISTEN  —            CPU = share of machine · RAM = RSS
+    9000   TCP   43       nginx                         0.0.0.0         LISTEN  —
+                               ┌────────────────────────────────────────────────────────────────────────────┐
+                               │Stop imgcompress?                                                           │000
+                               │This stops the entire container and its services on all published ports.    │ress · 3001 → 5000/TCP
+                               │                                                                            │
+                               │▶ Cancel     Stop container                                                 │
+                               │Tab / ←→ choose · Enter confirm · Esc cancel                                │
+                               └────────────────────────────────────────────────────────────────────────────┘
+
+
+
+
+
+
+
+
+
+
+
+  ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  Tab / ←→ choose · Enter confirm · Esc cancel

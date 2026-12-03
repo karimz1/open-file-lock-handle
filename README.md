@@ -108,6 +108,12 @@ The **Ports** view lists local TCP listeners and bound UDP sockets with the proc
 
 When OFLH Desktop can reach the local Docker Engine, **Ports** shows which container publishes a host port. Open **Docker** in the sidebar to search running and stopped containers, inspect their port mappings, open published TCP ports in your browser, or start and stop containers. You can also preview cleanup of stopped containers before confirming. See the [Docker panel guide](docs/desktop-usage.md#docker).
 
+The terminal app shows the same Docker information. Its Ports tab labels ports
+published by containers (`Docker · container`), `c` stops the container behind
+the selected port after confirmation, and a **4 Docker** tab lists, starts,
+stops, and cleans up containers when the local Engine responds. See
+[Docker in the terminal](docs/terminal-usage.md#docker).
+
 The [desktop guide](docs/desktop-usage.md) covers every view, filter, and shortcut.
 
 ## Why oflh

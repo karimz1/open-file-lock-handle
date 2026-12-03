@@ -91,6 +91,31 @@ macro_rules! labels {
     }
 }
 labels! {
+    "1/2/3/4 tabs · / search · s all/this path · Enter inspect · Space select · r refresh · a auto · k stop · c stop container · x force · ? help · q quit", "1/2/3/4 Ansichten · / suchen · s alle/dieser Pfad · Enter untersuchen · Space auswählen · r aktualisieren · a automatisch · k beenden · c Container stoppen · x erzwingen · ? Hilfe · q beenden", "1/2/3/4 视图 · / 搜索 · s 所有/此路径 · Enter 检查 · Space 选择 · r 刷新 · a 自动 · k 终止 · c 停止容器 · x 强制终止 · ? 帮助 · q 退出";
+    "1/2/3/4 tabs · / search · ↑↓ move · Enter inspect · Space select · Ctrl+A all · Tab/→ tree · i panel · m/c RAM/CPU · a auto · r refresh · k stop · x force · ? help · R GitHub · D Donate · q quit", "1/2/3/4 Ansichten · / suchen · ↑↓ bewegen · Enter untersuchen · Space auswählen · Ctrl+A alle · Tab/→ Baum · i Seitenleiste · m/c RAM/CPU · a automatisch · r aktualisieren · k beenden · x erzwingen · ? Hilfe · R GitHub · D Spenden · q beenden", "1/2/3/4 视图 · / 搜索 · ↑↓ 移动 · Enter 检查 · Space 选择 · Ctrl+A 全选 · Tab/→ 进程树 · i 侧栏 · m/c RAM/CPU · a 自动 · r 刷新 · k 终止 · x 强制终止 · ? 帮助 · R GitHub · D 捐赠 · q 退出";
+    "1/2/3/4 tabs · / search · Enter inspect · k stop · x force · ? help · R GitHub · D Donate · q quit", "1/2/3/4 Ansichten · / suchen · Enter untersuchen · k beenden · x erzwingen · ? Hilfe · R GitHub · D Spenden · q beenden", "1/2/3/4 视图 · / 搜索 · Enter 检查 · k 终止 · x 强制终止 · ? 帮助 · R GitHub · D 捐赠 · q 退出";
+    "/ search · f filter · ↑↓ move · c stop/start · s start · p remove stopped · r refresh · ? help · q quit", "/ suchen · f Filter · ↑↓ bewegen · c stoppen/starten · s starten · p Gestoppte entfernen · r aktualisieren · ? Hilfe · q beenden", "/ 搜索 · f 筛选 · ↑↓ 移动 · c 停止/启动 · s 启动 · p 清理已停止 · r 刷新 · ? 帮助 · q 退出";
+    "Containers are stopped gracefully. Press c to stop the container.", "Container werden sanft gestoppt. Drücke c, um den Container zu stoppen.", "容器会被正常停止。按 c 停止容器。";
+    " 4 Docker ", " 4 Docker ", " 4 Docker ";
+    " 4 Dock ", " 4 Dock ", " 4 Dock ";
+    "Stop container", "Container stoppen", "停止容器";
+    "Start container", "Container starten", "启动容器";
+    "Remove stopped containers", "Gestoppte Container entfernen", "清理已停止的容器";
+    "This stops the entire container and its services on all published ports.", "Dadurch wird der ganze Container gestoppt, einschließlich seiner Dienste auf allen veröffentlichten Ports.", "这将停止整个容器及其在所有已发布端口上运行的服务。";
+    "Starting this container may bind its published host ports.", "Beim Start kann der Container seine veröffentlichten Host-Ports belegen.", "启动容器可能会占用其已发布的主机端口。";
+    "Stop the container in your container manager.", "Stoppe den Container in deiner Containerverwaltung.", "请在容器管理器中停止容器。";
+    "Docker container stopped", "Docker-Container gestoppt", "Docker 容器已停止";
+    "Docker container started", "Docker-Container gestartet", "Docker 容器已启动";
+    "Running", "Läuft", "运行中";
+    "Stopped", "Gestoppt", "已停止";
+    "Created", "Erstellt", "已创建";
+    "CONTAINER", "CONTAINER", "容器";
+    "PUBLISHED HOST PORTS", "VERÖFFENTLICHTE HOST-PORTS", "已发布的主机端口";
+    "Loading containers…", "Container werden geladen …", "正在加载容器…";
+    "No containers on this Docker Engine.", "Auf dieser Docker Engine gibt es keine Container.", "此 Docker Engine 中没有容器。";
+    "No matching containers.", "Keine passenden Container.", "没有匹配的容器。";
+    "/ Search containers", "/ Container suchen", "/ 搜索容器";
+    "All states", "Alle Status", "所有状态";
     "u check updates", "u Version prüfen", "u 检查更新";
     "Checking updates…", "Neue Version wird geprüft…", "正在检查更新…";
     "No newer stable release · u check updates", "Keine neuere stabile Version · u erneut prüfen", "没有更新的稳定版本 · u 再次检查";
@@ -270,6 +295,41 @@ labels! {
 }
 // Literal formats compile in all languages; arguments are evaluated in only one branch.
 macro_rules! localized {
+    ($language:expr, "{n} containers · {filter} · f filter" $(, $($arguments:tt)*)?) => {
+        match $language {
+            $crate::view::messages::Language::English => format!("{n} containers · {filter} · f filter" $(, $($arguments)*)?),
+            $crate::view::messages::Language::German => format!("{n} Container · {filter} · f Filter" $(, $($arguments)*)?),
+            $crate::view::messages::Language::Chinese => format!("{n} 个容器 · {filter} · f 筛选" $(, $($arguments)*)?),
+        }
+    };
+    ($language:expr, "Stop {name}?" $(, $($arguments:tt)*)?) => {
+        match $language {
+            $crate::view::messages::Language::English => format!("Stop {name}?" $(, $($arguments)*)?),
+            $crate::view::messages::Language::German => format!("{name} stoppen?" $(, $($arguments)*)?),
+            $crate::view::messages::Language::Chinese => format!("停止 {name}？" $(, $($arguments)*)?),
+        }
+    };
+    ($language:expr, "Start {name}?" $(, $($arguments:tt)*)?) => {
+        match $language {
+            $crate::view::messages::Language::English => format!("Start {name}?" $(, $($arguments)*)?),
+            $crate::view::messages::Language::German => format!("{name} starten?" $(, $($arguments)*)?),
+            $crate::view::messages::Language::Chinese => format!("启动 {name}？" $(, $($arguments)*)?),
+        }
+    };
+    ($language:expr, "The preview includes {count} containers with {size} in writable layers. This removes all stopped containers and their writable layers." $(, $($arguments:tt)*)?) => {
+        match $language {
+            $crate::view::messages::Language::English => format!("The preview includes {count} containers with {size} in writable layers. This removes all stopped containers and their writable layers." $(, $($arguments)*)?),
+            $crate::view::messages::Language::German => format!("Die Vorschau umfasst {count} Container mit {size} in beschreibbaren Schichten. Docker entfernt alle gestoppten Container mitsamt diesen Schichten." $(, $($arguments)*)?),
+            $crate::view::messages::Language::Chinese => format!("目前有 {count} 个已停止的容器，其可写层占用 {size}。Docker 会删除所有已停止的容器及其可写层。" $(, $($arguments)*)?),
+        }
+    };
+    ($language:expr, "Docker reclaimed {size}." $(, $($arguments:tt)*)?) => {
+        match $language {
+            $crate::view::messages::Language::English => format!("Docker reclaimed {size}." $(, $($arguments)*)?),
+            $crate::view::messages::Language::German => format!("Docker hat {size} freigegeben." $(, $($arguments)*)?),
+            $crate::view::messages::Language::Chinese => format!("Docker 释放了 {size}。" $(, $($arguments)*)?),
+        }
+    };
     ($language:expr, "Waiting for {seconds}s · z cancel" $(, $($arguments:tt)*)?) => {
         match $language {
             $crate::view::messages::Language::English => format!("Waiting for {seconds}s · z cancel" $(, $($arguments)*)?),
@@ -610,7 +670,7 @@ macro_rules! localized {
 pub(crate) use localized;
 
 const ENGLISH_HELP: &str = "OPEN FILE LOCK HANDLE
-1 / 2 / 3      Processes / locked files / ports
+1 / 2 / 3 / 4  Processes / locked files / ports / Docker (when available)
 s              Ports: all ports / processes using this path
 p / f          Details: ports / file usages
 ↑ / ↓, j       Navigate results
@@ -633,6 +693,8 @@ l              Details: toggle locks only
 m / c          Sort RAM / CPU descending
 n / p          Sort name / PID
 k / x          Stop / force kill selection or current process
+c              Stop the container behind the selected port, or stop/start it in Docker
+s / p / f      Docker: start · remove stopped containers · filter by state
 K / X          Selection; otherwise all filtered processes
 Tab            Choose Cancel / Close
 ?              Show help
@@ -666,7 +728,7 @@ CPU is a share of total machine capacity, sampled twice.
 Permissions, namespaces and races may limit visibility.";
 
 const GERMAN_HELP: &str = "OPEN FILE LOCK HANDLE
-1 / 2 / 3      Prozesse / gesperrte Dateien / Ports
+1 / 2 / 3 / 4  Prozesse / gesperrte Dateien / Ports / Docker (wenn verfügbar)
 s              Ports: alle / Prozesse mit Referenzen auf diesen Pfad
 p / f          Details: Ports / Dateireferenzen
 ↑ / ↓, j       Ergebnisse durchgehen
@@ -689,6 +751,8 @@ l              Details: nur Sperren umschalten
 m / c          RAM / CPU absteigend sortieren
 n / p          Nach Name / PID sortieren
 k / x          Auswahl oder aktuellen Prozess beenden / erzwingen
+c              Container hinter dem gewählten Port stoppen, oder in Docker stoppen/starten
+s / p / f      Docker: starten · gestoppte Container entfernen · nach Status filtern
 K / X          Auswahl; sonst alle gefilterten Prozesse
 Tab            Abbrechen / Beenden wählen
 ?              Hilfe anzeigen
@@ -722,7 +786,7 @@ CPU ist der Anteil an der gesamten Systemkapazität, zweimal gemessen.
 Rechte, Namensräume und Änderungen können die Sichtbarkeit begrenzen.";
 
 const CHINESE_HELP: &str = "OPEN FILE LOCK HANDLE
-1 / 2 / 3      进程 / 锁定文件 / 端口
+1 / 2 / 3 / 4  进程 / 锁定文件 / 端口 / Docker（可用时）
 s              端口：所有端口 / 引用此路径的进程
 p / f          详情：端口 / 文件引用
 ↑ / ↓, j       浏览结果
@@ -745,6 +809,8 @@ l              详情：切换仅锁定项
 m / c          按 RAM / CPU 降序排序
 n / p          按名称 / PID 排序
 k / x          终止 / 强制终止所选或当前进程
+c              停止所选端口背后的容器，或在 Docker 中停止/启动容器
+s / p / f      Docker：启动 · 清理已停止的容器 · 按状态筛选
 K / X          使用所选项；未选择时使用所有筛选结果
 Tab            选择取消 / 终止
 ?              显示帮助

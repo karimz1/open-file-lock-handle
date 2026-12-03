@@ -1,0 +1,32 @@
+  oflh   1 Prozesse  2 Gesperrte Dateien  3 Ports  4 Docker                                                                           test
+  /build  ·  MANUELL · r aktualisieren
+  Navigation · / suchen · Tab/→ Baum
+  ╭──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+  │/ Port, Prozess, Adresse suchen…                                                                                                      │
+  ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+  Bindungen: 4 · ALLE PORTS · s Bereich
+    PORT   PROTO PID      PROZESS                       ADRESSE         STATUS  DIESER PFA   Docker · imgcompress
+    3001   TCP   —        Docker · imgcompress          0.0.0.0                 —            ─────────────────────────────────────────────
+    4000   TCP   —        Docker · web, api             0.0.0.0                 —            CPU —   RAM —
+    8080   TCP   42       dotnet · Docker · imgcompress 127.0.0.1       LAUSCHT —            CPU = Anteil am System · RAM = RSS
+    9000   TCP   43       nginx                         0.0.0.0         LAUSCHT —
+                                                                                             PORTS
+                                                                                             TCP 3001 · TCP 4000
+                                                                                             Docker · imgcompress · 3001 → 5000/TCP
+
+                                                                                             PROGRAMM
+
+
+
+
+
+
+
+
+
+
+
+
+  ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  1/2/3/4 Ansichten · / suchen · s alle/dieser Pfad · Enter untersuchen · Space auswählen · r aktualisieren · a automatisch · k beenden
+  c Container stoppen · x erzwingen · ? Hilfe · q beenden
