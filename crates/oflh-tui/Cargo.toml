@@ -25,3 +25,6 @@ profiling = []
 [[example]]
 name = "navigation_profile"
 required-features = ["profiling"]
+
+[dev-dependencies]
+oflh-platform = { workspace = true, features = ["test-support"] }

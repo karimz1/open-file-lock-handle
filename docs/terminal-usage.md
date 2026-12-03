@@ -229,11 +229,47 @@ read.
 | `udp`, `ipv6`, `127.0.0.1` | Protocol, address family, or address |
 | `node port:3000` | Process text and exact port must both match |
 
+**Docker.** When the local Docker Engine responds, the Ports tab also shows
+which container publishes a host port, with the same labels as the desktop app:
+`Docker · container` for a port that only Docker publishes, and
+`process · Docker · container` when a host process (usually the Docker port
+proxy) also holds the socket. Docker-only rows have no PID and no socket state.
+The side panel of the selected port shows the mapping, for example
+`Docker · imgcompress · 3001 → 5000/TCP`. Searching for a container name finds
+its ports. If exactly one container publishes the selected port, `c` or `k`
+opens **Stop container?**, with the same text as the desktop app and **Cancel**
+preselected. The container is stopped gracefully; there is no force option, so
+`x` on such a row only explains that you can press `c`. If several containers
+publish the port, oflh does not guess and asks you to stop the container in
+your container manager. After a container stops, the status line shows
+`r: Check again`.
+
 **From a port to its files.** `Enter` opens the owner's port details, `f` shows
 the files it uses, `p` returns to its ports, and `Esc` goes back. If you started
 without a path, opening an owner re-targets the file scan to that process's
 working directory (or its executable's folder); the header shows which folder
 was chosen. If you gave a path, the target stays fixed.
+
+## Docker
+
+When the local Docker Engine responds, a fourth tab **4 Docker** appears next
+to Ports. It lists running and stopped containers like the desktop Docker panel.
+
+| Key | Action |
+| --- | --- |
+| `/` | Search by name, image, ID, state, host address, protocol, host port, or container port |
+| `f` | Cycle the state filter: all states, running, stopped |
+| `c` | Stop the selected running container, or start it when it is stopped |
+| `s` | Start the selected stopped container |
+| `p` | Remove stopped containers (preview of count and writable-layer size first) |
+| `r` / `F5` | Reload the container list |
+
+Every container action opens a confirmation with the container name and
+**Cancel** preselected; use `Tab` or `←` `→` to choose the action and `Enter`
+to confirm. Containers are stopped gracefully, never force-killed. **Remove
+stopped containers** deletes stopped containers and their writable layers, and
+keeps images, volumes, and build cache. If the Engine stops responding, the
+Docker tab disappears.
 
 ## Process actions
 
@@ -376,7 +412,8 @@ and port tables, process details, the help screen, and the confirmation.
 
 | Key | Action |
 | --- | --- |
-| `1` / `2` / `3` | Processes / Locked files / Ports |
+| `1` / `2` / `3` / `4` | Processes / Locked files / Ports / Docker (when available) |
+| `c` | Stop the container behind the selected port, or stop/start the selected container in Docker; otherwise sort by CPU |
 | `↑` `↓` `PgUp` `PgDn` `Home` `End` | Move (`j`, `g`, `G` also work) |
 | `Enter` | Open process details |
 | `Esc` | Back, clear search, or clear selection |

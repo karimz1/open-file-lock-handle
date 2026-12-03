@@ -1,0 +1,32 @@
+  oflh   1 Prozesse  2 Gesperrte Dateien  3 Ports  4 Docker                                                                           test
+  /build  ·  MANUELL · r aktualisieren
+  Navigation · / suchen · Tab/→ Baum
+  ╭──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+  │/ Port, Prozess, Adresse suchen…                                                                                                      │
+  ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+  Bindungen: 4 · ALLE PORTS · s Bereich
+    PORT   PROTO PID      PROZESS                       ADRESSE         STATUS  DIESER PFA   Docker · imgcompress
+    3001   TCP   —        Docker · imgcompress          0.0.0.0                 —            ─────────────────────────────────────────────
+    4000   TCP   —        Docker · web, api             0.0.0.0                 —            CPU —   RAM —
+    8080   TCP   42       dotnet · Docker · imgcompress 127.0.0.1       LAUSCHT —            CPU = Anteil am System · RAM = RSS
+    9000   TCP   43       nginx                         0.0.0.0         LAUSCHT —
+                               ┌────────────────────────────────────────────────────────────────────────────┐
+                               │imgcompress stoppen?                                                        │000
+                               │Dadurch wird der ganze Container gestoppt, einschließlich seiner Dienste auf│ress · 3001 → 5000/TCP
+                               │allen veröffentlichten Ports.                                               │
+                               │                                                                            │
+                               │▶ Abbrechen     Container stoppen                                           │
+                               │Tab / ←→ wählen · Enter bestätigen · Esc abbrechen                          │
+                               └────────────────────────────────────────────────────────────────────────────┘
+
+
+
+
+
+
+
+
+
+
+  ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  Tab / ←→ wählen · Enter bestätigen · Esc abbrechen

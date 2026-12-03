@@ -88,7 +88,9 @@ fn process_access(process: &Process, usages: &[usize]) -> Access {
 fn search(frame: &mut Frame, area: Rect, app: &App, detail: bool) {
     let value = app.input();
     let label = if value.is_empty() {
-        if (!detail && app.ports) || (detail && app.detail_ports) {
+        if !detail && app.docker.view {
+            app.language.text("/ Search containers")
+        } else if (!detail && app.ports) || (detail && app.detail_ports) {
             app.language.text("/ Search port, process, address…")
         } else if detail {
             app.language
@@ -162,14 +164,28 @@ fn confirmation_buttons(app: &App) -> Line<'static> {
 }
 
 fn footer_lines(width: u16, app: &App) -> Vec<Line<'static>> {
-    let (keys, status) = if app.waiting {
+    let (keys, status) = if app.docker.confirm.is_some() {
+        (
+            app.language
+                .text("Tab / ←→ choose · Enter confirm · Esc cancel"),
+            "",
+        )
+    } else if app.waiting {
         (app.language.text("w wait · z cancel"), "WAITING")
     } else {
         match app.screen {
+        Screen::Main if app.docker.view => (
+            app.language.text("/ search · f filter · ↑↓ move · c stop/start · s start · p remove stopped · r refresh · ? help · q quit"),
+            "",
+        ),
         Screen::Confirm if app.confirm_scrollable => (app.language.text("Tab / ←→ choose · d details · ↑↓ PgUp/PgDn scroll · Enter confirm · Esc cancel"), ""),
         Screen::Confirm => (app.language.text("Tab / ←→ choose · d details · Enter confirm · Esc cancel"), ""),
         Screen::Details if app.detail_ports => (
             app.language.text("/ search · f files · r refresh · a auto · k stop · x force · ? help · Esc back · q quit"),
+            "",
+        ),
+        Screen::Main if app.ports && app.tree.is_none() && docker_tabs(app) => (
+            app.language.text("1/2/3/4 tabs · / search · s all/this path · Enter inspect · Space select · r refresh · a auto · k stop · c stop container · x force · ? help · q quit"),
             "",
         ),
         Screen::Main if app.ports && app.tree.is_none() => (
@@ -185,6 +201,10 @@ fn footer_lines(width: u16, app: &App) -> Vec<Line<'static>> {
             app.language.text("↑↓ process · k stop target · x force kill target · Tab/← back"),
             "",
         ),
+        _ if docker_tabs(app) => (
+            app.language.text("1/2/3/4 tabs · / search · ↑↓ move · Enter inspect · Space select · Ctrl+A all · Tab/→ tree · i panel · m/c RAM/CPU · a auto · r refresh · k stop · x force · ? help · R GitHub · D Donate · q quit"),
+            app.language.text("Enter inspect · Space select · m RAM / c CPU / n name / p PID"),
+        ),
         _ => (
             app.language.text("1/2/3 tabs · / search · ↑↓ move · Enter inspect · Space select · Ctrl+A all · Tab/→ tree · i panel · m/c RAM/CPU · a auto · r refresh · k stop · x force · ? help · R GitHub · D Donate · q quit"),
             app.language.text("Enter inspect · Space select · m RAM / c CPU / n name / p PID"),
@@ -196,6 +216,9 @@ fn footer_lines(width: u16, app: &App) -> Vec<Line<'static>> {
             Screen::Main if app.ports && app.tree.is_none() => keys,
             Screen::Details if app.detail_ports => {
                 app.language.text("/ search · r refresh · a auto · ? help · Esc back · q quit")
+            }
+            Screen::Main if app.tree.is_none() && docker_tabs(app) => {
+                app.language.text("1/2/3/4 tabs · / search · Enter inspect · k stop · x force · ? help · R GitHub · D Donate · q quit")
             }
             Screen::Main if app.tree.is_none() => {
                 app.language.text("1/2/3 tabs · / search · Enter inspect · k stop · x force · ? help · R GitHub · D Donate · q quit")
@@ -360,22 +383,30 @@ pub fn draw(frame: &mut Frame, app: &mut App) {
         return;
     }
     match app.screen {
-        Screen::Main => main_view(frame, area, app),
+        Screen::Main => {
+            main_view(frame, area, app);
+            docker_confirm_overlay(frame, area, app);
+        }
         Screen::Details => {
             details(frame, area, app);
-            sign_out_prompt(frame, area, app)
+            sign_out_prompt(frame, area, app);
+            docker_confirm_overlay(frame, area, app);
         }
         Screen::Help | Screen::Confirm => dialog(frame, area, app),
     }
 }
 fn main_view(frame: &mut Frame, area: Rect, app: &mut App) {
-    let full_tab_width = [" 1 Processes ", " 2 Locked files ", " 3 Ports "]
+    let mut tab_labels = vec![" 1 Processes ", " 2 Locked files ", " 3 Ports "];
+    if app.docker.available {
+        tab_labels.push(" 4 Docker ");
+    }
+    let full_tab_width = tab_labels
         .iter()
         .map(|label| unicode_width::UnicodeWidthStr::width(app.language.text(label)))
         .sum::<usize>()
         + 6;
     let compact_tabs = usize::from(area.width) < 48.max(full_tab_width);
-    let tabs = vec![
+    let mut tabs = vec![
         Span::styled("oflh  ", accent()),
         Span::styled(
             if compact_tabs {
@@ -383,7 +414,7 @@ fn main_view(frame: &mut Frame, area: Rect, app: &mut App) {
             } else {
                 app.language.text(" 1 Processes ")
             },
-            if !app.locked && !app.ports {
+            if !app.locked && !app.ports && !app.docker.view {
                 selected()
             } else {
                 Style::default()
@@ -397,7 +428,7 @@ fn main_view(frame: &mut Frame, area: Rect, app: &mut App) {
             } else {
                 app.language.text(" 2 Locked files ")
             },
-            if app.locked {
+            if app.locked && !app.docker.view {
                 selected()
             } else {
                 Style::default()
@@ -407,7 +438,7 @@ fn main_view(frame: &mut Frame, area: Rect, app: &mut App) {
         ),
         Span::styled(
             app.language.text(" 3 Ports "),
-            if app.ports {
+            if app.ports && !app.docker.view {
                 selected()
             } else {
                 Style::default()
@@ -416,6 +447,22 @@ fn main_view(frame: &mut Frame, area: Rect, app: &mut App) {
             },
         ),
     ];
+    if app.docker.available {
+        tabs.push(Span::styled(
+            if compact_tabs {
+                app.language.text(" 4 Dock ")
+            } else {
+                app.language.text(" 4 Docker ")
+            },
+            if app.docker.view {
+                selected()
+            } else {
+                Style::default()
+                    .fg(Color::Rgb(184, 184, 204))
+                    .bg(Color::Rgb(48, 48, 64))
+            },
+        ));
+    }
     frame.render_widget(Paragraph::new(Line::from(tabs)), line_area(area, 0));
     if area.width > 60 {
         text(
@@ -468,7 +515,19 @@ fn main_view(frame: &mut Frame, area: Rect, app: &mut App) {
         app,
         false,
     );
-    let summary = if app.ports {
+    let summary = if app.docker.view {
+        let filter = match app.docker.state_filter {
+            crate::docker::StateFilter::All => app.language.text("All states"),
+            crate::docker::StateFilter::Running => app.language.text("Running"),
+            crate::docker::StateFilter::Stopped => app.language.text("Stopped"),
+        };
+        localized!(
+            app.language,
+            "{n} containers · {filter} · f filter",
+            n = app.docker.visible.len(),
+            filter = filter
+        )
+    } else if app.ports {
         localized!(
             app.language,
             "{} bindings · {} · s scope",
@@ -497,7 +556,7 @@ fn main_view(frame: &mut Frame, area: Rect, app: &mut App) {
     text(
         frame,
         line_area(area, 6),
-        if app.ports {
+        if app.ports || app.docker.view {
             format!(
                 "{summary}{}",
                 if app.selected.is_empty() {
@@ -538,8 +597,8 @@ fn main_view(frame: &mut Frame, area: Rect, app: &mut App) {
     let body_h = area.height.saturating_sub(7 + footer_h);
     let body = Rect::new(area.x, area.y + 7, area.width, body_h);
     app.page = body_h.saturating_sub(1).max(1) as usize;
-    let show =
-        app.tree.is_some() || (!app.hide_inspector && area.width >= 116 && area.height >= 22);
+    let show = !app.docker.view
+        && (app.tree.is_some() || (!app.hide_inspector && area.width >= 116 && area.height >= 22));
     let panel_w = if show {
         if app.tree.is_some() && area.width < 116 {
             area.width
@@ -573,6 +632,9 @@ fn main_view(frame: &mut Frame, area: Rect, app: &mut App) {
     );
 }
 fn render_main_table(frame: &mut Frame, area: Rect, app: &App) {
+    if app.docker.view {
+        return docker_table(frame, area, app);
+    }
     if app.ports {
         return port_table(frame, area, app, false);
     }
@@ -804,27 +866,48 @@ fn inspector(frame: &mut Frame, area: Rect, app: &App) {
         let Some(process) = app.current() else { return };
         process
     };
+    let docker_only = app.ports
+        && app.tree.is_none()
+        && app
+            .rows
+            .get(app.cursor)
+            .and_then(|row| {
+                row.port
+                    .and_then(|index| app.snapshot.processes[row.process].ports.get(index))
+            })
+            .is_some_and(|port| app.docker.ports.is_docker_only(port));
+    let title = if docker_only {
+        // A Docker-only port has no host process; PID 0 would be misleading.
+        port_owner(
+            app,
+            process,
+            app.selected_port().unwrap_or(&process.ports[0]),
+        )
+    } else {
+        format!("{} · PID {}", safe(&process.name), process.identity.pid)
+    };
     let mut lines = vec![
-        Line::styled(
-            format!("{} · PID {}", safe(&process.name), process.identity.pid),
-            accent(),
-        ),
+        Line::styled(title, accent()),
         Line::styled("─".repeat(area.width as usize), Style::default().fg(MUTED)),
         Line::raw(format!("CPU {}   RAM {}", cpu(process), memory(process))),
         Line::styled(
             app.language.text("CPU = share of machine · RAM = RSS"),
             Style::default().fg(MUTED),
         ),
-        Line::raw(""),
-        Line::styled(
-            if app.tree.is_some() {
-                app.language.text("ANCESTRY · focused")
-            } else {
-                app.language.text("ANCESTRY")
-            },
-            accent(),
-        ),
     ];
+    if !docker_only {
+        lines.extend([
+            Line::raw(""),
+            Line::styled(
+                if app.tree.is_some() {
+                    app.language.text("ANCESTRY · focused")
+                } else {
+                    app.language.text("ANCESTRY")
+                },
+                accent(),
+            ),
+        ]);
+    }
     let owned;
     let nodes = if let Some(tree) = &app.tree {
         &tree.nodes
@@ -856,7 +939,7 @@ fn inspector(frame: &mut Frame, area: Rect, app: &App) {
     if !indices.contains(&nodes.len().saturating_sub(1)) {
         indices.push(nodes.len().saturating_sub(1))
     }
-    for i in indices {
+    for i in indices.into_iter().filter(|_| !docker_only) {
         let node = &nodes[i];
         lines.push(Line::styled(
             format!(
@@ -885,7 +968,7 @@ fn inspector(frame: &mut Frame, area: Rect, app: &App) {
     lines.extend([
         Line::raw(""),
         Line::styled(
-            if app.tree.is_some() {
+            if app.tree.is_some() || docker_only {
                 app.language.text("PORTS")
             } else if app.ports {
                 app.language.text("PORTS · Enter to inspect")
@@ -895,6 +978,19 @@ fn inspector(frame: &mut Frame, area: Rect, app: &App) {
             accent(),
         ),
         Line::raw(process_port_summary(process, app.language)),
+    ]);
+    if app.ports
+        && app.tree.is_none()
+        && let Some(row) = app.rows.get(app.cursor)
+        && let Some(port) = row
+            .port
+            .and_then(|index| app.snapshot.processes[row.process].ports.get(index))
+    {
+        for line in docker_mapping_line(app, port) {
+            lines.push(Line::raw(line));
+        }
+    }
+    lines.extend([
         Line::raw(""),
         Line::styled(app.language.text("EXECUTABLE"), accent()),
         Line::raw(display_path(&process.executable)),
@@ -1783,14 +1879,70 @@ fn port_table(frame: &mut Frame, area: Rect, app: &App, detail: bool) {
         .min(length.saturating_sub(count));
     let wide = area.width >= 80;
     let medium = area.width >= 54;
+    // Docker owner labels ("process · Docker · container") need more room than
+    // a bare process name, so the process column grows while Docker is present.
+    let longest_owner = app
+        .rows
+        .iter()
+        .filter_map(|row| {
+            let process = app.snapshot.processes.get(row.process)?;
+            let port = process.ports.get(row.port?)?;
+            Some(unicode_width::UnicodeWidthStr::width(
+                port_owner(app, process, port).as_str(),
+            ))
+        })
+        .max()
+        .unwrap_or(0);
+    let base_process_width = if wide { 18 } else { 14 };
+    // The address column keeps at least a full IPv4 address. While Docker
+    // labels widen PROCESS, its minimum shrinks so the solver does not
+    // squeeze PROCESS (and the Docker label) to satisfy it.
+    let address_min: u16 = if !app.docker.ports.is_empty() && wide {
+        15
+    } else if wide {
+        18
+    } else {
+        12
+    };
+    let process_width = if app.docker.ports.is_empty() {
+        base_process_width
+    } else {
+        // One blank separates the owner label from the address (spacing is 0).
+        let wanted = u16::try_from(longest_owner + 1).unwrap_or(u16::MAX);
+        // Columns other than PROCESS, in the order they are declared.
+        let others: u16 = if wide {
+            2 + 7 + 6 + 9 + 8 + 10
+        } else if medium {
+            2 + 7 + 6 + 9
+        } else {
+            1 + 6 + 4 + 8
+        };
+        let base_process_width = if wide { 18 } else { 14 };
+        // The address column keeps at least a full IPv4 address. While Docker
+        // labels widen PROCESS, its minimum shrinks so the solver does not
+        // squeeze PROCESS (and the Docker label) to satisfy it.
+        let address_min: u16 = if !app.docker.ports.is_empty() && wide {
+            15
+        } else if wide {
+            18
+        } else {
+            12
+        };
+        let room = area
+            .width
+            .saturating_sub(others + if medium { address_min } else { 0 });
+        wanted
+            .max(base_process_width)
+            .min(room.max(base_process_width))
+    };
     let widths = if wide {
         vec![
             Constraint::Length(2),
             Constraint::Length(7),
             Constraint::Length(6),
             Constraint::Length(9),
-            Constraint::Length(18),
-            Constraint::Min(18),
+            Constraint::Length(process_width),
+            Constraint::Min(address_min),
             Constraint::Length(8),
             Constraint::Length(10),
         ]
@@ -1800,7 +1952,7 @@ fn port_table(frame: &mut Frame, area: Rect, app: &App, detail: bool) {
             Constraint::Length(7),
             Constraint::Length(6),
             Constraint::Length(9),
-            Constraint::Length(14),
+            Constraint::Length(process_width),
             Constraint::Min(12),
         ]
     } else {
@@ -1867,14 +2019,18 @@ fn port_table(frame: &mut Frame, area: Rect, app: &App, detail: bool) {
             } else {
                 process.identity.pid.to_string()
             }),
-            Cell::from(safe(&process.name)),
+            Cell::from(safe(&port_owner(app, process, port))),
         ];
         if medium {
             cells.push(Cell::from(port.address.to_string()));
         }
         if wide {
             cells.extend([
-                Cell::from(app.language.text(port.protocol.state())),
+                Cell::from(if app.docker.ports.is_docker_only(port) {
+                    String::new()
+                } else {
+                    app.language.text(port.protocol.state()).to_owned()
+                }),
                 Cell::from(if process.usages.is_empty() {
                     "—"
                 } else {
@@ -2050,17 +2206,17 @@ fn port_details(frame: &mut Frame, area: Rect, app: &mut App) {
         .get(app.usage_cursor)
         .and_then(|&index| process.ports.get(index))
     {
-        text(
-            frame,
-            line_area(area, 9 + height),
-            format!(
-                "{} {} · {}",
-                port.protocol.label(),
-                std::net::SocketAddr::new(port.address, port.number),
-                app.language.text(port.protocol.state())
-            ),
-            accent(),
+        let mut line = format!(
+            "{} {} · {}",
+            port.protocol.label(),
+            std::net::SocketAddr::new(port.address, port.number),
+            app.language.text(port.protocol.state())
         );
+        let docker = docker_mapping_line(app, port);
+        if !docker.is_empty() {
+            line = docker.join(" · ");
+        }
+        text(frame, line_area(area, 9 + height), line, accent());
     }
     app.page = height.saturating_sub(1).max(1) as usize;
     footer(
@@ -2096,4 +2252,170 @@ fn confirm_title(app: &App) -> String {
         (true, true) => localized!(app.language, "Force quit {name}?", name = name),
         (true, false) => localized!(app.language, "Force quit {n} processes?", n = n),
     }
+}
+
+fn port_owner(app: &App, process: &Process, port: &Port) -> String {
+    oflh_platform::docker_ports::port_owner_label(
+        &safe(&process.name),
+        process.identity.pid,
+        app.docker.ports.publications(port),
+        app.docker.ports.is_docker_only(port),
+    )
+}
+
+/// One line per container publishing `port`: `Docker · name · host → container/proto`.
+fn docker_mapping_line(app: &App, port: &Port) -> Vec<String> {
+    let publications = app.docker.ports.publications(port);
+    publications
+        .iter()
+        .map(|publication| {
+            format!(
+                "Docker · {} · {} → {}/{}",
+                safe(&publication.name),
+                port.number,
+                publication.container_port,
+                port.protocol.label()
+            )
+        })
+        .collect()
+}
+
+fn docker_table(frame: &mut Frame, area: Rect, app: &App) {
+    if let Some(error) = &app.docker.error {
+        text(frame, area, safe(error), Style::default().fg(LOCK));
+        return;
+    }
+    if app.docker.loading && app.docker.containers.is_empty() {
+        text(
+            frame,
+            area,
+            app.language.text("Loading containers…"),
+            Style::default().fg(MUTED),
+        );
+        return;
+    }
+    if app.docker.containers.is_empty() {
+        text(
+            frame,
+            area,
+            app.language.text("No containers on this Docker Engine."),
+            Style::default().fg(MUTED),
+        );
+        return;
+    }
+    if app.docker.visible.is_empty() {
+        text(
+            frame,
+            area,
+            app.language.text("No matching containers."),
+            Style::default().fg(MUTED),
+        );
+        return;
+    }
+    let count = area.height.saturating_sub(1).max(1) as usize;
+    let start = app
+        .docker
+        .cursor
+        .saturating_sub(count - 1)
+        .min(app.docker.visible.len().saturating_sub(count));
+    let widths = [
+        Constraint::Min(18),
+        Constraint::Length(12),
+        Constraint::Min(24),
+    ];
+    let headers = [
+        app.language.text("CONTAINER"),
+        app.language.text("STATE"),
+        app.language.text("PUBLISHED HOST PORTS"),
+    ];
+    let mut rows = Vec::new();
+    for position in start..(start + count).min(app.docker.visible.len()) {
+        let Some(container) = app
+            .docker
+            .visible
+            .get(position)
+            .and_then(|&index| app.docker.containers.get(index))
+        else {
+            continue;
+        };
+        let ports = container
+            .ports
+            .iter()
+            .map(crate::docker::port_mapping)
+            .collect::<Vec<_>>()
+            .join("  ");
+        rows.push(TableRow::new([
+            Cell::from(safe(&container.name)),
+            Cell::from(crate::docker::state_label(app.language, &container.state)),
+            Cell::from(if ports.is_empty() {
+                "–".into()
+            } else {
+                ports
+            }),
+        ]));
+    }
+    let table = Table::new(rows, widths)
+        .header(TableRow::new(headers).style(Style::default().fg(MUTED)))
+        .column_spacing(1)
+        .row_highlight_style(selected());
+    let mut state = TableState::default().with_selected(Some(app.docker.cursor - start));
+    frame.render_stateful_widget(table, area, &mut state);
+}
+
+fn docker_confirm_overlay(frame: &mut Frame, area: Rect, app: &App) {
+    let Some(confirm) = &app.docker.confirm else {
+        return;
+    };
+    let language = app.language;
+    let lines = vec![
+        Line::styled(
+            crate::docker::confirm_title(language, confirm),
+            Style::default().fg(LOCK).add_modifier(Modifier::BOLD),
+        ),
+        Line::raw(crate::docker::confirm_impact(language, confirm)),
+        Line::raw(""),
+        Line::from(vec![
+            button(
+                language.text("Cancel"),
+                !app.docker.confirm_choice,
+                Color::Rgb(155, 197, 161),
+            ),
+            Span::raw("  "),
+            button(
+                crate::docker::confirm_button(language, confirm),
+                app.docker.confirm_choice,
+                LOCK,
+            ),
+        ]),
+        Line::styled(
+            language.text("Tab / ←→ choose · Enter confirm · Esc cancel"),
+            Style::default().fg(Color::DarkGray),
+        ),
+    ];
+    let width = area.width.min(78);
+    // Wrapped explanation lines need extra rows so the key hint stays visible.
+    let inner = usize::from(width.saturating_sub(2)).max(1);
+    let wrapped: usize = lines
+        .iter()
+        .map(|line| line.width().div_ceil(inner).max(1))
+        .sum();
+    let height = (wrapped as u16 + 2).min(area.height);
+    let box_area = Rect::new(
+        area.x + (area.width - width) / 2,
+        area.y + (area.height - height) / 2,
+        width,
+        height,
+    );
+    frame.render_widget(ratatui::widgets::Clear, box_area);
+    frame.render_widget(
+        Paragraph::new(lines)
+            .wrap(Wrap { trim: false })
+            .block(Block::bordered().border_style(Style::default().fg(LOCK))),
+        box_area,
+    );
+}
+
+/// Whether shared tab hints should list the Docker tab.
+fn docker_tabs(app: &App) -> bool {
+    app.docker.available && !app.docker.view
 }

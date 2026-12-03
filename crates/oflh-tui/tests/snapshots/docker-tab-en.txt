@@ -1,0 +1,32 @@
+  oflh   1 Processes  2 Locked files  3 Ports  4 Docker                                                                               test
+  /build  ·  MANUAL · r refresh
+  Navigation · / search · Tab/→ tree
+  ╭──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+  │/ Search containers                                                                                                                   │
+  ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+  3 containers · All states · f filter
+  CONTAINER                                                     STATE        PUBLISHED HOST PORTS
+  imgcompress                                                   Running      0.0.0.0:3001 → 5000/TCP
+  web                                                           Stopped      –
+  api                                                           Created      –
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  / search · f filter · ↑↓ move · c stop/start · s start · p remove stopped · r refresh · ? help · q quit
