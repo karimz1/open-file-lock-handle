@@ -11,6 +11,16 @@ fn native_application_icon_is_renderable() {
         oflh_icons::native_icon(executable).expect("built app must have its application icon");
     assert!(!icon.bytes.is_empty());
     assert!(icon.bytes.len() <= oflh_icons::MAX_ICON_BYTES);
+    // macOS must hand out a small raster, not a full-resolution representation.
+    #[cfg(target_os = "macos")]
+    if icon.mime == "image/png" && icon.bytes.len() >= 24 {
+        let width = u32::from_be_bytes(icon.bytes[16..20].try_into().unwrap());
+        let height = u32::from_be_bytes(icon.bytes[20..24].try_into().unwrap());
+        assert!(
+            width <= 64 && height <= 64,
+            "macOS icon should be rendered at 64x64 px, got {width}x{height}"
+        );
+    }
     match icon.mime {
         "image/png" => assert!(icon.bytes.starts_with(b"\x89PNG\r\n\x1a\n")),
         "image/svg+xml" => assert!(std::str::from_utf8(&icon.bytes).unwrap().contains("<svg")),
