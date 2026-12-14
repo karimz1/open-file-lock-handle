@@ -1,10 +1,19 @@
 //! macOS: the Finder icon NSWorkspace shows for an application or binary,
-//! rendered at 32 pt and encoded as PNG.
+//! drawn into a 64x64 pixel bitmap and encoded as PNG.
 
 use crate::Icon;
-use objc2_app_kit::{NSBitmapImageFileType, NSBitmapImageRep, NSWorkspace};
-use objc2_foundation::{NSDictionary, NSSize, NSString};
+use objc2::AnyThread;
+use objc2_app_kit::{
+    NSBitmapImageFileType, NSBitmapImageRep, NSCompositingOperation, NSDeviceRGBColorSpace,
+    NSGraphicsContext, NSWorkspace,
+};
+use objc2_foundation::{NSDictionary, NSPoint, NSRect, NSSize, NSString};
 use std::path::{Component, Path, PathBuf};
+
+/// Pixel size of the rendered icon. `NSImage::setSize` only changes the
+/// logical size, so encoding `TIFFRepresentation` kept the full-resolution
+/// representations (large on macOS 26), which can exceed `MAX_ICON_BYTES`.
+const ICON_PIXELS: isize = 64;
 
 pub(crate) fn icon(executable: &Path) -> Option<Icon> {
     // Prefer the enclosing .app bundle so the app icon, not a generic
@@ -14,22 +23,35 @@ pub(crate) fn icon(executable: &Path) -> Option<Icon> {
     objc2::rc::autoreleasepool(|_| {
         let workspace = NSWorkspace::sharedWorkspace();
         let image = workspace.iconForFile(&path);
-        image.setSize(NSSize::new(32.0, 32.0));
-        eprintln!("DIAG image size {:?}", image.size());
-        let reps = image.representations();
-        for i in 0..reps.count() {
-            let rep = reps.objectAtIndex(i);
-            eprintln!(
-                "DIAG rep {:?} size {:?} pixels {}x{}",
-                rep.class().name(),
-                rep.size(),
-                rep.pixelsWide(),
-                rep.pixelsHigh()
-            );
-        }
-        let tiff = image.TIFFRepresentation()?;
-        eprintln!("DIAG tiff bytes {}", tiff.len());
-        let bitmap = NSBitmapImageRep::imageRepWithData(&tiff)?;
+        // SAFETY: a null plane pointer lets AppKit allocate the pixel buffer,
+        // which the returned representation owns.
+        let bitmap = unsafe {
+            NSBitmapImageRep::initWithBitmapDataPlanes_pixelsWide_pixelsHigh_bitsPerSample_samplesPerPixel_hasAlpha_isPlanar_colorSpaceName_bytesPerRow_bitsPerPixel(
+                NSBitmapImageRep::alloc(),
+                std::ptr::null_mut(),
+                ICON_PIXELS,
+                ICON_PIXELS,
+                8,
+                4,
+                true,
+                false,
+                NSDeviceRGBColorSpace,
+                0,
+                0,
+            )
+        }?;
+        let context = NSGraphicsContext::graphicsContextWithBitmapImageRep(&bitmap)?;
+        let side = ICON_PIXELS as f64;
+        let rect = NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(side, side));
+        NSGraphicsContext::saveGraphicsState_class();
+        NSGraphicsContext::setCurrentContext(Some(&context));
+        image.drawInRect_fromRect_operation_fraction(
+            rect,
+            NSRect::ZERO,
+            NSCompositingOperation::SourceOver,
+            1.0,
+        );
+        NSGraphicsContext::restoreGraphicsState_class();
         // SAFETY: an empty properties dictionary is valid for PNG output.
         let png = unsafe {
             bitmap.representationUsingType_properties(
@@ -37,12 +59,6 @@ pub(crate) fn icon(executable: &Path) -> Option<Icon> {
                 &NSDictionary::new(),
             )
         }?;
-        eprintln!(
-            "DIAG bitmap pixels {}x{} png bytes {}",
-            bitmap.pixelsWide(),
-            bitmap.pixelsHigh(),
-            png.len()
-        );
         Some(Icon::png(png.to_vec()))
     })
 }

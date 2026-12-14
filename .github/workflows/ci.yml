@@ -74,7 +74,7 @@ jobs:
           - {os: linux, arch: amd64, label: 'Linux x86-64 (linux/amd64)', runner: ubuntu-26.04}
           - {os: linux, arch: arm64, label: 'Linux ARM64 (linux/arm64)', runner: ubuntu-26.04-arm}
           - {os: darwin, arch: amd64, label: 'macOS Intel (darwin/amd64)', runner: macos-26-intel}
-          - {os: darwin, arch: arm64, label: 'macOS Apple Silicon (darwin/arm64)', runner: macos-26-arm}
+          - {os: darwin, arch: arm64, label: 'macOS Apple Silicon (darwin/arm64)', runner: macos-26}
           - {os: windows, arch: amd64, label: 'Windows x86-64 (windows/amd64)', runner: windows-2025}
           - {os: windows, arch: arm64, label: 'Windows ARM64 (windows/arm64)', runner: windows-11-arm}
     defaults:
