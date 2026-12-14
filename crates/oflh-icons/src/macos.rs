@@ -16,7 +16,7 @@ pub(crate) fn icon(executable: &Path) -> Option<Icon> {
         let image = workspace.iconForFile(&path);
         image.setSize(NSSize::new(32.0, 32.0));
         eprintln!("DIAG image size {:?}", image.size());
-        for rep in image.representations().iter() {
+        let reps = image.representations(); for i in 0..reps.count() { let rep = reps.objectAtIndex(i);
             eprintln!(
                 "DIAG rep {:?} size {:?} pixels {}x{}",
                 rep.class().name(),
