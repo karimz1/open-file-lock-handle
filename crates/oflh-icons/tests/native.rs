@@ -9,6 +9,15 @@ fn native_application_icon_is_renderable() {
     assert!(executable.is_file(), "built application is missing");
     let icon =
         oflh_icons::native_icon(executable).expect("built app must have its application icon");
+    eprintln!(
+        "DIAG icon mime={} bytes={} png_dims={:?}",
+        icon.mime,
+        icon.bytes.len(),
+        (icon.bytes.len() >= 24).then(|| (
+            u32::from_be_bytes(icon.bytes[16..20].try_into().unwrap()),
+            u32::from_be_bytes(icon.bytes[20..24].try_into().unwrap())
+        ))
+    );
     assert!(!icon.bytes.is_empty());
     assert!(icon.bytes.len() <= oflh_icons::MAX_ICON_BYTES);
     match icon.mime {

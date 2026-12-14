@@ -15,7 +15,18 @@ pub(crate) fn icon(executable: &Path) -> Option<Icon> {
         let workspace = NSWorkspace::sharedWorkspace();
         let image = workspace.iconForFile(&path);
         image.setSize(NSSize::new(32.0, 32.0));
+        eprintln!("DIAG image size {:?}", image.size());
+        for rep in image.representations().iter() {
+            eprintln!(
+                "DIAG rep {:?} size {:?} pixels {}x{}",
+                rep.class().name(),
+                rep.size(),
+                rep.pixelsWide(),
+                rep.pixelsHigh()
+            );
+        }
         let tiff = image.TIFFRepresentation()?;
+        eprintln!("DIAG tiff bytes {}", tiff.len());
         let bitmap = NSBitmapImageRep::imageRepWithData(&tiff)?;
         // SAFETY: an empty properties dictionary is valid for PNG output.
         let png = unsafe {
@@ -24,6 +35,12 @@ pub(crate) fn icon(executable: &Path) -> Option<Icon> {
                 &NSDictionary::new(),
             )
         }?;
+        eprintln!(
+            "DIAG bitmap pixels {}x{} png bytes {}",
+            bitmap.pixelsWide(),
+            bitmap.pixelsHigh(),
+            png.len()
+        );
         Some(Icon::png(png.to_vec()))
     })
 }
