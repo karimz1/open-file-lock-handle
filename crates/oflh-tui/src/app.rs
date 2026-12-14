@@ -1,3 +1,4 @@
+use crate::docker::{DockerConfirm, DockerUi};
 use crate::view::messages::{Language, localized};
 use crossterm::event::{KeyCode as K, KeyEvent, KeyModifiers as M};
 use oflh_core::ports::{PortIndex, PortQuery};
@@ -5,6 +6,8 @@ use oflh_core::{
     search::{ProcessIndex, Query, Scratch},
     *,
 };
+use oflh_platform::docker::PublishedPort;
+use oflh_platform::docker_ports::DockerPorts;
 use std::collections::{HashMap, HashSet};
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Screen {
@@ -55,6 +58,8 @@ pub enum Effect {
     Link(&'static str),
     /// Sign out the confirmed session after revalidating it.
     SignOut(oflh_sessions::SessionKey),
+    /// Docker container list or confirmed container action.
+    Docker(DockerRequest),
 }
 /// How a confirmed termination applies to apps.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -131,9 +136,22 @@ pub struct PreparedSnapshot {
     positions: HashMap<Identity, usize>,
     name_keys: Vec<String>,
     file_processes: usize,
+    docker: DockerPorts,
+    docker_available: bool,
 }
 impl PreparedSnapshot {
+    /// Used by tests and by the developer-only profiling example.
+    #[cfg_attr(not(test), allow(dead_code))]
     pub fn new(snapshot: Snapshot, cancel: &Cancellation) -> Result<Self> {
+        Self::with_docker(snapshot, DockerPorts::default(), false, cancel)
+    }
+    /// Prepare a snapshot that already includes Docker publications.
+    pub fn with_docker(
+        snapshot: Snapshot,
+        docker: DockerPorts,
+        docker_available: bool,
+        cancel: &Cancellation,
+    ) -> Result<Self> {
         cancel.set_phase(InspectionPhase::Indexing);
         let mut indices = Vec::with_capacity(snapshot.processes.len());
         let mut port_indices = Vec::with_capacity(snapshot.processes.len());
@@ -147,7 +165,15 @@ impl PreparedSnapshot {
                 process
                     .ports
                     .iter()
-                    .map(|port| PortIndex::new(process, port))
+                    .map(|port| {
+                        let index = PortIndex::new(process, port);
+                        let labels = docker.search_labels(port);
+                        if labels.is_empty() {
+                            index
+                        } else {
+                            index.with_labels(labels)
+                        }
+                    })
                     .collect(),
             );
             positions.insert(process.identity, position);
@@ -162,6 +188,8 @@ impl PreparedSnapshot {
             positions,
             name_keys,
             file_processes,
+            docker,
+            docker_available,
         })
     }
 }
@@ -236,6 +264,8 @@ pub struct App {
     pub sessions: crate::session::Sessions,
     /// Sign-out awaiting confirmation.
     pub sign_out: Option<crate::session::SignOutPrompt>,
+    /// Docker publications, availability, tab contents, and confirmation.
+    pub docker: DockerUi,
     pub waiting: bool,
     pub wait_started: Option<std::time::Instant>,
     pub wait_elapsed: std::time::Duration,
@@ -303,6 +333,7 @@ impl App {
             status: String::new(),
             sessions: Default::default(),
             sign_out: None,
+            docker: DockerUi::default(),
             waiting: false,
             wait_started: None,
             wait_elapsed: std::time::Duration::ZERO,
@@ -401,6 +432,13 @@ impl App {
         self.snapshot = prepared.snapshot;
         self.indices = prepared.indices;
         self.port_indices = prepared.port_indices;
+        self.docker.ports = prepared.docker;
+        // The Engine went away while the Docker tab was open: leave it,
+        // like the desktop sidebar does.
+        self.docker.available = prepared.docker_available;
+        if !self.docker.available {
+            self.docker.view = false;
+        }
         self.positions = prepared.positions;
         self.name_keys = prepared.name_keys;
         self.file_processes = prepared.file_processes;
@@ -620,7 +658,9 @@ impl App {
         }
     }
     pub fn input(&self) -> &str {
-        if self.screen == Screen::Details {
+        if self.docker.view && self.screen == Screen::Main {
+            &self.docker.query
+        } else if self.screen == Screen::Details {
             &self.detail_query
         } else if self.ports {
             &self.port_query
@@ -629,7 +669,9 @@ impl App {
         }
     }
     fn input_mut(&mut self) -> &mut String {
-        if self.screen == Screen::Details {
+        if self.docker.view && self.screen == Screen::Main {
+            &mut self.docker.query
+        } else if self.screen == Screen::Details {
             &mut self.detail_query
         } else if self.ports {
             &mut self.port_query
@@ -638,7 +680,10 @@ impl App {
         }
     }
     fn changed(&mut self) {
-        if self.screen == Screen::Details {
+        if self.docker.view && self.screen == Screen::Main {
+            self.docker.cursor = 0;
+            self.docker.refilter();
+        } else if self.screen == Screen::Details {
             self.usage_cursor = 0;
             self.filter_details()
         } else {
@@ -759,6 +804,9 @@ impl App {
         if key.code == K::Char('z') && self.scanning {
             return Effect::CancelScan;
         }
+        if self.docker.confirm.is_some() {
+            return self.docker_confirm_key(key.code);
+        }
         if self.sign_out.is_some() {
             return self.sign_out_key(key.code);
         }
@@ -801,7 +849,7 @@ impl App {
                         return self.prepare_kill(key.code);
                     }
                 }
-                K::Char('1' | '2' | '3') => return self.switch_tab(key.code),
+                K::Char('1' | '2' | '3' | '4') => return self.switch_tab(key.code),
                 K::Char('q') => return Effect::Quit,
                 _ => {}
             }
@@ -810,11 +858,34 @@ impl App {
         match key.code {
             K::Char('/') => self.begin_search(),
             K::Char('r') | K::F(5) => {
+                if self.docker.view {
+                    return Effect::Docker(DockerRequest::List);
+                }
                 if !self.scanning && !self.stopping {
                     return Effect::Scan;
                 }
             }
             K::Char('a') => self.auto = !self.auto,
+            K::Char('c') if self.docker.view || !matches!(self.port_stop(), PortStop::Process) => {
+                return self.container_key();
+            }
+            K::Char('k' | 'K' | 'x' | 'X')
+                if !self.docker.view
+                    && matches!(key.code, K::Char('k'))
+                    && self.selected_port_has_docker() =>
+            {
+                return self.prepare_container_stop();
+            }
+            K::Char('x' | 'X') if self.selected_port_has_docker() && !self.docker.view => {
+                self.status = self
+                    .language
+                    .text("Containers are stopped gracefully. Press c to stop the container.")
+                    .into();
+                self.error = true;
+            }
+            K::Char('k' | 'K' | 'x' | 'X') if self.docker.view => {
+                return self.docker_tab_action(key.code);
+            }
             K::Char('k' | 'K' | 'x' | 'X') => return self.prepare_kill(key.code),
             K::Char('?') => {
                 self.screen = Screen::Help;
@@ -873,13 +944,20 @@ impl App {
                 K::Right => self.path_page = self.path_page.saturating_add(1),
                 _ => {}
             },
+            K::Enter if self.docker.view => {}
             K::Enter => {
                 self.open_details();
                 if self.ports {
                     return self.port_folder_effect(self.detail());
                 }
             }
-            K::Char('1' | '2' | '3') => return self.switch_tab(key.code),
+            K::Char('1' | '2' | '3' | '4') => return self.switch_tab(key.code),
+            K::Char('s') if self.docker.view => return self.docker_start_selected(),
+            K::Char('p') if self.docker.view => return self.docker_prune(),
+            K::Char('f') if self.docker.view => {
+                self.docker.state_filter = self.docker.state_filter.next();
+                self.docker.refilter();
+            }
             K::Char('s') if self.ports => {
                 self.ports_path_only = !self.ports_path_only;
                 self.cursor = 0;
@@ -893,6 +971,7 @@ impl App {
                 }
             }
             K::Char('i') => self.hide_inspector = !self.hide_inspector,
+            K::Tab | K::Right if self.docker.view => {}
             K::Tab | K::Right => {
                 if let Some(process) = self.current() {
                     let mut nodes: Vec<_> = process
@@ -951,11 +1030,24 @@ impl App {
         } else {
             Effect::None
         };
+        if key == K::Char('4') && !self.docker.available {
+            return Effect::None;
+        }
         self.tree = None;
         self.locked = key == K::Char('2');
         self.ports = key == K::Char('3');
+        let entering_docker = key == K::Char('4');
+        let reload_containers = entering_docker && !self.docker.view;
+        self.docker.view = entering_docker;
         self.cursor = 0;
-        self.refilter();
+        if self.docker.view {
+            self.docker.refilter();
+        } else {
+            self.refilter();
+        }
+        if reload_containers {
+            return Effect::Docker(DockerRequest::List);
+        }
         if !matches!(folder_effect, Effect::None) {
             return folder_effect;
         }
@@ -1013,7 +1105,9 @@ impl App {
         }
     }
     fn navigate(&mut self, key: K) {
-        let (len, cursor) = if self.screen == Screen::Details {
+        let (len, cursor) = if self.docker.view && self.screen == Screen::Main {
+            (self.docker.visible.len(), &mut self.docker.cursor)
+        } else if self.screen == Screen::Details {
             (self.usage_rows.len(), &mut self.usage_cursor)
         } else {
             (self.rows.len(), &mut self.cursor)
@@ -1101,6 +1195,14 @@ impl App {
             let mut seen = HashSet::new();
             for row in &self.rows {
                 let process = &self.snapshot.processes[row.process];
+                // Docker-only port rows have no host process to terminate.
+                if row
+                    .port
+                    .and_then(|index| process.ports.get(index))
+                    .is_some_and(|port| self.docker.ports.is_docker_only(port))
+                {
+                    continue;
+                }
                 if seen.insert(process.identity) {
                     self.pending.push(ActionTarget {
                         identity: process.identity,
@@ -1392,5 +1494,220 @@ mod wait_tests {
         assert!(app.status.contains("timed out"));
         app.complete_wait(&Ok(()));
         assert!(!app.error && app.status.starts_with("FREE:"));
+    }
+}
+
+/// What a stop key does on the selected port row.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum PortStop {
+    /// The row is not a Docker publication; use process termination.
+    Process,
+    /// Exactly one container publishes the port.
+    Container {
+        /// Captured publication to stop.
+        binding: PublishedPort,
+        /// Container name for the confirmation.
+        name: String,
+    },
+    /// Several containers publish the port, or the binding was not captured.
+    Ambiguous,
+}
+
+impl App {
+    /// The port of the selected row, in the Ports tab or in port details.
+    pub fn selected_port(&self) -> Option<&Port> {
+        if self.screen == Screen::Details {
+            if !self.detail_ports {
+                return None;
+            }
+            let process = self.detail()?;
+            return self
+                .usage_rows
+                .get(self.usage_cursor)
+                .and_then(|&index| process.ports.get(index));
+        }
+        if !self.ports || self.tree.is_some() {
+            return None;
+        }
+        let row = self.rows.get(self.cursor)?;
+        let process = self.snapshot.processes.get(row.process)?;
+        process.ports.get(row.port?)
+    }
+
+    /// Container action for the selected port, if Docker publishes it.
+    pub fn port_stop(&self) -> PortStop {
+        let Some(port) = self.selected_port() else {
+            return PortStop::Process;
+        };
+        let publications = self.docker.ports.publications(port);
+        if publications.is_empty() {
+            return PortStop::Process;
+        }
+        match self.docker.ports.stop_target(port) {
+            Some(binding) => PortStop::Container {
+                binding: binding.clone(),
+                name: binding.name.clone(),
+            },
+            None => PortStop::Ambiguous,
+        }
+    }
+
+    /// Open the Docker stop confirmation for the selected port.
+    fn prepare_container_stop(&mut self) -> Effect {
+        if self.stopping {
+            return Effect::None;
+        }
+        match self.port_stop() {
+            PortStop::Container { binding, name } => {
+                self.docker.confirm = Some(DockerConfirm::StopPort { binding, name });
+                self.docker.confirm_choice = false;
+            }
+            PortStop::Ambiguous => {
+                self.status = self
+                    .language
+                    .text("Stop the container in your container manager.")
+                    .into();
+                self.error = true;
+            }
+            PortStop::Process => {}
+        }
+        Effect::None
+    }
+
+    fn docker_confirm_key(&mut self, key: K) -> Effect {
+        let Some(confirm) = self.docker.confirm.clone() else {
+            return Effect::None;
+        };
+        match key {
+            K::Esc | K::Char('q' | 'n') => {
+                self.docker.confirm = None;
+                self.docker.confirm_choice = false;
+            }
+            K::Tab | K::BackTab | K::Left | K::Right => {
+                self.docker.confirm_choice = !self.docker.confirm_choice;
+            }
+            K::Enter if self.docker.confirm_choice => {
+                self.docker.confirm = None;
+                self.docker.confirm_choice = false;
+                self.stopping = true;
+                return Effect::Docker(DockerRequest::Act(confirm));
+            }
+            K::Enter => {
+                self.docker.confirm = None;
+                self.docker.confirm_choice = false;
+            }
+            _ => {}
+        }
+        Effect::None
+    }
+}
+
+/// Background Docker requests.
+#[derive(Clone, Debug)]
+pub enum DockerRequest {
+    /// Reload the container list and probe availability.
+    List,
+    /// Run a confirmed container action.
+    Act(DockerConfirm),
+}
+
+impl App {
+    fn selected_port_has_docker(&self) -> bool {
+        !matches!(self.port_stop(), PortStop::Process)
+    }
+
+    /// `c`: stop the container behind the selected port, or act on the
+    /// selected container in the Docker tab.
+    fn container_key(&mut self) -> Effect {
+        if self.docker.view {
+            return self.docker_tab_action(K::Char('c'));
+        }
+        self.prepare_container_stop()
+    }
+
+    fn docker_tab_action(&mut self, key: K) -> Effect {
+        if self.stopping {
+            return Effect::None;
+        }
+        let Some(container) = self.docker.current().cloned() else {
+            return Effect::None;
+        };
+        if crate::docker::can_stop(&container) {
+            self.docker.confirm = Some(DockerConfirm::SetRunning {
+                id: container.id,
+                name: container.name,
+                running: false,
+            });
+            self.docker.confirm_choice = false;
+        } else if crate::docker::can_start(&container) && key != K::Char('x') {
+            self.docker.confirm = Some(DockerConfirm::SetRunning {
+                id: container.id,
+                name: container.name,
+                running: true,
+            });
+            self.docker.confirm_choice = false;
+        }
+        Effect::None
+    }
+
+    fn docker_start_selected(&mut self) -> Effect {
+        if self.stopping {
+            return Effect::None;
+        }
+        let Some(container) = self.docker.current().cloned() else {
+            return Effect::None;
+        };
+        if crate::docker::can_start(&container) {
+            self.docker.confirm = Some(DockerConfirm::SetRunning {
+                id: container.id,
+                name: container.name,
+                running: true,
+            });
+            self.docker.confirm_choice = false;
+        }
+        Effect::None
+    }
+
+    fn docker_prune(&mut self) -> Effect {
+        let (count, bytes) = self.docker.prune_preview();
+        if count == 0 || self.stopping {
+            return Effect::None;
+        }
+        self.docker.confirm = Some(DockerConfirm::Prune { count, bytes });
+        self.docker.confirm_choice = false;
+        Effect::None
+    }
+}
+
+impl App {
+    /// Show the result of a confirmed Docker action in the status line.
+    pub fn apply_docker_outcome(&mut self, outcome: crate::docker::DockerOutcome) {
+        use crate::docker::{DockerOutcome, bytes};
+        match outcome {
+            DockerOutcome::Stopped => {
+                self.status = self.language.text("Docker container stopped").into();
+                self.error = false;
+            }
+            DockerOutcome::Started => {
+                self.status = self.language.text("Docker container started").into();
+                self.error = false;
+            }
+            DockerOutcome::Pruned(size) => {
+                self.status = localized!(
+                    self.language,
+                    "Docker reclaimed {size}.",
+                    size = bytes(Some(size))
+                );
+                self.error = false;
+            }
+            DockerOutcome::Failed(error) => {
+                self.status = safe(&error);
+                self.error = true;
+            }
+        }
+        if !self.error {
+            self.status.push_str(" · ");
+            self.status.push_str(self.language.text("r: Check again"));
+        }
     }
 }

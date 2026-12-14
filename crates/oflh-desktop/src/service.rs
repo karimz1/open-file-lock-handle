@@ -7,7 +7,7 @@ use crate::{
 use oflh_core::{Ancestor, Cancellation, Error, Identity, Process, Snapshot, Target};
 use oflh_platform::Backend;
 use std::{
-    collections::{BTreeMap, HashSet},
+    collections::HashSet,
     path::{Path, PathBuf},
     sync::{Arc, Condvar, Mutex, MutexGuard},
 };
@@ -1417,26 +1417,9 @@ fn docker_ports(
     snapshot: &mut Snapshot,
     cancel: &Cancellation,
     published_ports: DockerPublications,
-) -> Result<BTreeMap<oflh_core::Port, Vec<DockerPortView>>, Failure> {
-    let mut ports = BTreeMap::<_, Vec<_>>::new();
-    match published_ports(cancel) {
-        Ok(bindings) => {
-            for binding in bindings {
-                let publication = DockerPortView {
-                    name: oflh_core::safe(&binding.name),
-                    container_port: binding.container_port,
-                    binding: Some(binding.clone()),
-                };
-                let matching = ports.entry(binding.host).or_default();
-                if !matching.contains(&publication) {
-                    matching.push(publication);
-                }
-            }
-        }
-        Err(oflh_core::Error::Cancelled) => return Err(oflh_core::Error::Cancelled.into()),
-        Err(error) => snapshot.warnings.push(error.to_string()),
-    }
-    Ok(ports)
+) -> Result<oflh_platform::docker_ports::DockerPorts, Failure> {
+    oflh_platform::docker_ports::DockerPorts::collect(snapshot, cancel, published_ports)
+        .map_err(Failure::from)
 }
 
 fn cancel_scan(state: &mut State) {

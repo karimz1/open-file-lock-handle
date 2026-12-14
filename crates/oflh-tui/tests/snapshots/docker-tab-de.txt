@@ -1,0 +1,32 @@
+  oflh   1 Prozesse  2 Gesperrte Dateien  3 Ports  4 Docker                                                                           test
+  /build  ·  MANUELL · r aktualisieren
+  Navigation · / suchen · Tab/→ Baum
+  ╭──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+  │/ Container suchen                                                                                                                    │
+  ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+  3 Container · Alle Status · f Filter
+  CONTAINER                                                     STATUS       VERÖFFENTLICHTE HOST-PORTS
+  imgcompress                                                   Läuft        0.0.0.0:3001 → 5000/TCP
+  web                                                           Gestoppt     –
+  api                                                           Erstellt     –
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  / suchen · f Filter · ↑↓ bewegen · c stoppen/starten · s starten · p Gestoppte entfernen · r aktualisieren · ? Hilfe · q beenden

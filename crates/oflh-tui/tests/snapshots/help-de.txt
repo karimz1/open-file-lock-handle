@@ -1,4 +1,4 @@
-  oflh  ·  Open File Lock Handle                                                     1–46 von 64 ↕
+  oflh  ·  Open File Lock Handle                                                     1–46 von 66 ↕
                                                              ↑↓ / Bild↑ Bild↓ blättern · Pos1/Ende
   LINKS                                                                                          █
   R  GitHub: https://github.com/karimz1/open-file-lock-handle                                    █
@@ -10,7 +10,7 @@
   Mit `oflh --version` den vollständigen Buildbericht kopieren.                                  █
                                                                                                  █
   OPEN FILE LOCK HANDLE                                                                          █
-  1 / 2 / 3      Prozesse / gesperrte Dateien / Ports                                            █
+  1 / 2 / 3 / 4  Prozesse / gesperrte Dateien / Ports / Docker (wenn verfügbar)                  █
   s              Ports: alle / Prozesse mit Referenzen auf diesen Pfad                           █
   p / f          Details: Ports / Dateireferenzen                                                █
   ↑ / ↓, j       Ergebnisse durchgehen                                                           █
@@ -32,7 +32,9 @@
   l              Details: nur Sperren umschalten                                                 █
   m / c          RAM / CPU absteigend sortieren                                                  █
   n / p          Nach Name / PID sortieren                                                       █
-  k / x          Auswahl oder aktuellen Prozess beenden / erzwingen                              █
+  k / x          Auswahl oder aktuellen Prozess beenden / erzwingen                              │
+  c              Container hinter dem gewählten Port stoppen, oder in Docker stoppen/starten     │
+  s / p / f      Docker: starten · gestoppte Container entfernen · nach Status filtern           │
   K / X          Auswahl; sonst alle gefilterten Prozesse                                        │
   Tab            Abbrechen / Beenden wählen                                                      │
   ?              Hilfe anzeigen                                                                  │
@@ -44,7 +46,5 @@
   Ausgefilterte Auswahl zählt mit. Die Prozessidentität wird erneut geprüft.                     │
   Ein Elternprozess wird ohne rekursives Beenden seiner Kinder gestoppt.                         │
                                                                                                  │
-  PORTSUCHE                                                                                      │
-  50 findet Ports mit 50; port:3000 ist exakt; pid:123 sucht eine PID.                           │
   ────────────────────────────────────────────────────────────────────────────────────────────────
   ↑↓ blättern · R GitHub · D Spenden · Esc zurück · q beenden

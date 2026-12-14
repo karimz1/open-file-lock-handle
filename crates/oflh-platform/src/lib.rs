@@ -2,6 +2,7 @@
 #![deny(missing_docs)]
 #![cfg_attr(not(test), deny(clippy::unwrap_used, clippy::expect_used))]
 pub mod docker;
+pub mod docker_ports;
 pub mod elevation;
 pub mod inspection_helper;
 mod locale;

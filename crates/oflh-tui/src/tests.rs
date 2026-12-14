@@ -43,7 +43,7 @@ fn app() -> App {
     });
     app
 }
-fn key(a: &mut App, k: K) -> Effect {
+pub(crate) fn key(a: &mut App, k: K) -> Effect {
     a.key(KeyEvent::new(k, KeyModifiers::NONE))
 }
 #[test]
@@ -1511,7 +1511,7 @@ fn crowded(processes: usize, usages: usize) -> App {
     app
 }
 
-fn screen_text(app: &mut App, name: &str, width: u16, height: u16) -> String {
+pub(crate) fn screen_text(app: &mut App, name: &str, width: u16, height: u16) -> String {
     let mut terminal =
         ratatui::Terminal::new(ratatui::backend::TestBackend::new(width, height)).unwrap();
     terminal.draw(|frame| view::draw(frame, app)).unwrap();

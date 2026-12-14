@@ -1,4 +1,4 @@
-  oflh  ·  Open File Lock Handle                                  1–20 of 64 ↕
+  oflh  ·  Open File Lock Handle                                  1–20 of 67 ↕
                                               ↑↓ / PgUp PgDn scroll · Home/End
   LINKS                                                                      █
   R  GitHub: https://github.com/karimz1/open-file-lock-handle                █
@@ -10,7 +10,7 @@
   Run `oflh --version` to copy the full build report.                        │
                                                                              │
   OPEN FILE LOCK HANDLE                                                      │
-  1 / 2 / 3      Processes / locked files / ports                            │
+  1 / 2 / 3 / 4  Processes / locked files / ports / Docker (when available)  │
   s              Ports: all ports / processes using this path                │
   p / f          Details: ports / file usages                                │
   ↑ / ↓, j       Navigate results                                            │

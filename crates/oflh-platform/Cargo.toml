@@ -14,6 +14,8 @@ workspace = true
 # Developer probes only; the distributed CLI/desktop never enable this feature.
 native-query-experiment = []
 wait-actions = []
+# Test-only constructors for fixtures; never enabled in distributed builds.
+test-support = []
 
 [[example]]
 name = "windows_native_probe"

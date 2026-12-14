@@ -34,6 +34,19 @@ impl PublishedPort {
     }
 }
 
+#[cfg(any(test, feature = "test-support"))]
+impl PublishedPort {
+    /// Build a publication for tests, including tests in other crates.
+    pub fn fixture(id: char, name: &str, host: Port, container_port: u16) -> Self {
+        Self {
+            container_id: id.to_string().repeat(64),
+            name: name.into(),
+            host,
+            container_port,
+        }
+    }
+}
+
 fn endpoint() -> Option<PathBuf> {
     #[cfg(windows)]
     {
@@ -236,7 +249,7 @@ fn container_action(endpoint: &Path, id: &str, action: &str) -> Result<()> {
 }
 
 /// A container and its writable storage as reported by the local Engine.
-#[derive(Debug, Serialize)]
+#[derive(Clone, Debug, Eq, PartialEq, Serialize)]
 pub struct Container {
     /// Full Docker container identifier.
     pub id: String,
@@ -253,7 +266,7 @@ pub struct Container {
 }
 
 /// A published container port with its host and container endpoints.
-#[derive(Debug, Serialize)]
+#[derive(Clone, Debug, Eq, PartialEq, Serialize)]
 pub struct ContainerPort {
     /// Address Docker bound on the host.
     pub address: std::net::IpAddr,

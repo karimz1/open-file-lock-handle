@@ -649,15 +649,7 @@ pub struct PortView {
 }
 
 /// The container and destination port reported for a Docker publication.
-#[derive(Clone, Debug, Eq, PartialEq, Serialize)]
-pub struct DockerPortView {
-    /// Sanitized container name.
-    pub name: String,
-    /// Port inside the container.
-    pub container_port: u16,
-    #[serde(skip)]
-    pub(crate) binding: Option<oflh_platform::docker::PublishedPort>,
-}
+pub use oflh_platform::docker_ports::DockerPublication as DockerPortView;
 
 /// A pending stop for a container identified through its published port.
 #[derive(Clone, Debug, Serialize)]

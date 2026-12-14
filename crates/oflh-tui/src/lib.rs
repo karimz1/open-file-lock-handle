@@ -7,6 +7,9 @@ mod refresh;
 mod session;
 mod update_worker;
 pub use view::messages::{Language, LanguageError};
+mod docker;
+#[cfg(test)]
+mod docker_tests;
 mod view;
 mod worker;
 use app::{App, Effect, PreparedSnapshot, Screen};
@@ -30,6 +33,9 @@ enum Event {
     Killed(usize, Vec<String>),
     Impact(Vec<Identity>, Vec<oflh_core::impact::Impact>),
     Update(std::result::Result<Option<String>, String>),
+    DockerAvailable(bool),
+    DockerContainers(Result<Vec<oflh_platform::docker::Container>>),
+    DockerActed(crate::docker::DockerOutcome),
 }
 const REFRESH: Duration = Duration::from_secs(5);
 const PULSE: Duration = Duration::from_millis(120);
@@ -244,6 +250,41 @@ pub fn run(
                 app.accept_impact(&ids, impact);
                 dirty = true
             }
+            Ok(Event::DockerAvailable(available)) => {
+                app.docker.loading = false;
+                app.docker.available = available;
+                if !available {
+                    app.docker.view = false;
+                    app.docker.containers.clear();
+                    app.docker.refilter();
+                }
+                dirty = true;
+            }
+            Ok(Event::DockerContainers(result)) => {
+                app.docker.loading = false;
+                match result {
+                    Ok(containers) => {
+                        app.docker.available = true;
+                        app.docker.error = None;
+                        app.docker.containers = containers;
+                        app.docker.refilter();
+                    }
+                    Err(error) => {
+                        app.docker.error = Some(error.to_string());
+                    }
+                }
+                dirty = true;
+            }
+            Ok(Event::DockerActed(outcome)) => {
+                app.stopping = false;
+                app.apply_docker_outcome(outcome);
+                effect = if app.docker.view {
+                    Effect::Docker(app::DockerRequest::List)
+                } else {
+                    Effect::Scan
+                };
+                dirty = true;
+            }
             Ok(Event::Update(result)) => {
                 if let Some(worker) = &mut updates {
                     worker.completed();
@@ -347,6 +388,13 @@ pub fn run(
                 app.finish_sign_out(&key);
                 dirty = true
             }
+            Effect::Docker(request) => {
+                if matches!(request, app::DockerRequest::List) {
+                    app.docker.loading = true;
+                }
+                worker.request(generation, Work::Docker(request));
+                dirty = true;
+            }
             Effect::None | Effect::Scan | Effect::FollowPort(..) => {}
         }
         let now = Instant::now();
@@ -449,4 +497,5 @@ fn scan_work(app: &App) -> Work {
 }
 
 #[cfg(test)]
-mod tests;
+#[cfg(test)]
+pub(crate) mod tests;
