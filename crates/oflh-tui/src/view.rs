@@ -2406,7 +2406,12 @@ fn docker_confirm_overlay(frame: &mut Frame, area: Rect, app: &App) {
         width,
         height,
     );
-    frame.render_widget(ratatui::widgets::Clear, box_area);
+    // Clear the full width of these rows first. A narrow Clear leaves the
+    // inspector text sitting against the right border (for example "│000").
+    frame.render_widget(
+        ratatui::widgets::Clear,
+        Rect::new(area.x, box_area.y, area.width, box_area.height),
+    );
     frame.render_widget(
         Paragraph::new(lines)
             .wrap(Wrap { trim: false })

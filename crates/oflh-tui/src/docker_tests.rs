@@ -349,6 +349,36 @@ fn snapshot(name: &str, text: &str) {
     assert_eq!(std::fs::read_to_string(&path).unwrap(), text, "{name}");
 }
 
+/// A confirmation box must fully cover the cells it occupies, including those
+/// to the right of its border, so the inspector cannot leave fragments such as
+/// "│000" beside the dialog.
+fn assert_dialog_is_clear_of_background(text: &str, locale: &str) {
+    let mut inside = false;
+    let mut saw_box = false;
+    for (index, line) in text.lines().enumerate() {
+        if line.contains('┌') {
+            inside = true;
+            saw_box = true;
+        }
+        if inside {
+            let end = line
+                .rfind(['┐', '│', '┘'])
+                .unwrap_or_else(|| panic!("{locale} line {index} has no dialog border:\n{text}"));
+            let after = &line[end + line[end..].chars().next().unwrap().len_utf8()..];
+            assert!(
+                after.chars().all(|c| c == ' '),
+                "{locale} dialog leaves background text on line {}: {:?}\n{text}",
+                index + 1,
+                after
+            );
+        }
+        if line.contains('└') {
+            inside = false;
+        }
+    }
+    assert!(saw_box, "{locale} confirmation has no dialog box:\n{text}");
+}
+
 #[test]
 fn docker_screens_have_stable_snapshots_in_every_language() {
     for (language, locale) in [
@@ -366,6 +396,7 @@ fn docker_screens_have_stable_snapshots_in_every_language() {
         // Stop-container confirmation opened with c.
         key(&mut app, K::Char('c'));
         let text = screen_text(&mut app, "docker-stop-confirm", 140, 32);
+        assert_dialog_is_clear_of_background(&text, locale);
         snapshot(&format!("docker-stop-confirm-{locale}"), &text);
 
         // Docker tab with the container list.
@@ -377,6 +408,7 @@ fn docker_screens_have_stable_snapshots_in_every_language() {
         // Prune confirmation.
         key(&mut app, K::Char('p'));
         let text = screen_text(&mut app, "docker-prune-confirm", 140, 32);
+        assert_dialog_is_clear_of_background(&text, locale);
         snapshot(&format!("docker-prune-confirm-{locale}"), &text);
     }
 }

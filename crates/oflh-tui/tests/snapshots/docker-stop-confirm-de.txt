@@ -11,8 +11,8 @@
     8080   TCP   42       dotnet · Docker · imgcompress 127.0.0.1       LAUSCHT —            CPU = Anteil am System · RAM = RSS
     9000   TCP   43       nginx                         0.0.0.0         LAUSCHT —
                                ┌────────────────────────────────────────────────────────────────────────────┐
-                               │imgcompress stoppen?                                                        │000
-                               │Dadurch wird der ganze Container gestoppt, einschließlich seiner Dienste auf│ress · 3001 → 5000/TCP
+                               │imgcompress stoppen?                                                        │
+                               │Dadurch wird der ganze Container gestoppt, einschließlich seiner Dienste auf│
                                │allen veröffentlichten Ports.                                               │
                                │                                                                            │
                                │▶ Abbrechen     Container stoppen                                           │
